@@ -1,0 +1,16 @@
+# Netlify: chỉ xuất bản BẢN XEM TRƯỚC (demo, số liệu mô phỏng). Web thật chạy trên Cloudflare Worker.
+[build]
+  publish = "preview"
+  command = ""
+
+[[redirects]]
+  from = "/"
+  to = "/scai-v6-preview.html"
+  status = 200
+
+# Không công khai file nguồn dùng để dựng bản xem trước
+[[redirects]]
+  from = "/*.py"
+  to = "/scai-v6-preview.html"
+  status = 404
+  force = true
