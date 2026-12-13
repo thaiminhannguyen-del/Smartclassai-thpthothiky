@@ -1,0 +1,345 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#05080f">
+  <meta name="description" content="SMART CLASS AI: môi trường lớp học thời gian thực, điểm danh AI + RFID và điều khiển bảo mật.">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="SCAI">
+  <link rel="manifest" href="./manifest.webmanifest?v=scai-v2">
+  <link rel="apple-touch-icon" href="./icons/icon-192.png?v=scai-v2">
+  <link rel="icon" type="image/png" sizes="192x192" href="./icons/favicon-scai-v2.png">
+  <link rel="stylesheet" href="./styles.css?v=scai-v2">
+  <link rel="stylesheet" href="./v6.css?v=scai-v6">
+  <link rel="stylesheet" href="./theme.css?v=scai-v6-blue">
+  <script src="./i18n.js?v=scai-v6-i18n"></script>
+  <title>SMART CLASS AI | Tổng quan</title>
+</head>
+<body>
+  <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="i-grid" viewBox="0 0 24 24"><rect x="3" y="3" width="8" height="8" rx="2"/><rect x="13" y="3" width="8" height="8" rx="2"/><rect x="3" y="13" width="8" height="8" rx="2"/><rect x="13" y="13" width="8" height="8" rx="2"/></symbol>
+    <symbol id="i-people" viewBox="0 0 24 24"><path d="M16 20v-2.3a3.7 3.7 0 0 0-3.7-3.7H5.7A3.7 3.7 0 0 0 2 17.7V20"/><circle cx="9" cy="7" r="3.5"/><path d="M22 20v-2.3a3.7 3.7 0 0 0-3.2-3.65M16.3 3.6a3.5 3.5 0 0 1 0 6.8"/></symbol>
+    <symbol id="i-camera" viewBox="0 0 24 24"><rect x="2.5" y="6" width="14" height="12" rx="3"/><path d="m16.5 10 5-3v10l-5-3"/></symbol>
+    <symbol id="i-settings" viewBox="0 0 24 24"><path d="M10.7 2.5h2.6l.6 2.4 1.9.8 2.1-1.3 1.8 1.8-1.3 2.1.8 1.9 2.4.6v2.6l-2.4.6-.8 1.9 1.3 2.1-1.8 1.8-2.1-1.3-1.9.8-.6 2.4h-2.6l-.6-2.4-1.9-.8-2.1 1.3-1.8-1.8 1.3-2.1-.8-1.9-2.4-.6v-2.6l2.4-.6.8-1.9-1.3-2.1 1.8-1.8 2.1 1.3 1.9-.8z"/><circle cx="12" cy="12" r="3"/></symbol>
+    <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
+    <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></symbol>
+    <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v12m-4-4 4 4 4-4M4 17v4h16v-4"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></symbol>
+    <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 22c5-2.6 8-6.3 8-11V5l-8-3-8 3v6c0 4.7 3 8.4 8 11z"/><path d="m9 12 2 2 4-4"/></symbol>
+    <symbol id="i-alert" viewBox="0 0 24 24"><path d="m12 3 10 18H2L12 3Z"/><path d="M12 9v5m0 3v.1"/></symbol>
+    <symbol id="i-thermo" viewBox="0 0 24 24"><path d="M9 14.5V5a3 3 0 0 1 6 0v9.5a4.8 4.8 0 1 1-6 0Z"/><path d="M12 10v8"/></symbol>
+    <symbol id="i-drop" viewBox="0 0 24 24"><path d="M12 2C10 5.3 4 10.8 4 15a8 8 0 0 0 16 0c0-4.2-6-9.7-8-13Z"/></symbol>
+    <symbol id="i-wind" viewBox="0 0 24 24"><path d="M3 8h13a3 3 0 1 0-3-3M2 12h17a3 3 0 1 1-3 3M5 16h6a3 3 0 1 1-3 3"/></symbol>
+    <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4M2 12h2m16 0h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/></symbol>
+    <symbol id="i-rotate" viewBox="0 0 24 24"><path d="M4 10a8 8 0 1 1 .5 5M4 4v6h6"/></symbol>
+    <symbol id="i-signal" viewBox="0 0 24 24"><path d="M2 9a15 15 0 0 1 20 0M5.5 12.5a10 10 0 0 1 13 0M9 16a5 5 0 0 1 6 0"/><circle cx="12" cy="20" r="1"/></symbol>
+    <symbol id="i-home" viewBox="0 0 24 24"><path d="M3 11 12 4l9 7"/><path d="M5 10v10h14V10"/><path d="M10 20v-6h4v6"/></symbol>
+    <symbol id="i-chart" viewBox="0 0 24 24"><path d="M3 3v18h18"/><path d="m7 15 4-5 3 3 5-7"/></symbol>
+    <symbol id="i-map" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h6v10M14 4v6h7"/></symbol>
+    <symbol id="i-chip" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 2v4m6-4v4M9 18v4m6-4v4M2 9h4m-4 6h4m12-6h4m-4 6h4"/></symbol>
+    <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 21h4"/></symbol>
+    <symbol id="i-bolt" viewBox="0 0 24 24"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></symbol>
+    <symbol id="i-book" viewBox="0 0 24 24"><path d="M4 4h6a2 2 0 0 1 2 2v14a2 2 0 0 0-2-2H4zM20 4h-6a2 2 0 0 0-2 2v14a2 2 0 0 1 2-2h6z"/></symbol>
+    <symbol id="i-exit" viewBox="0 0 24 24"><path d="M14 4h5v16h-5M10 8l-4 4 4 4M6 12h10"/></symbol>
+    <symbol id="i-share" viewBox="0 0 24 24"><path d="M12 16V3m-5 5 5-5 5 5M5 13H3v8h18v-8h-2"/></symbol>
+  </svg>
+
+  <div class="app">
+    <aside class="sidebar" aria-label="Điều hướng ứng dụng">
+      <div class="brand">
+        <span class="brand-icon" aria-hidden="true"><img src="./icons/logo-original.png" width="40" height="40" alt=""></span>
+        <span class="brand-text"><span class="brand-name">SMART CLASS AI</span><span class="brand-short">SCAI</span></span>
+      </div>
+      <div class="side-divider"></div>
+      <nav class="navigation" aria-label="Các khu vực">
+        <button type="button" class="nav-item" data-route="home"><svg class="icon"><use href="#i-home"/></svg><span>Giới thiệu</span></button>
+        <button type="button" class="nav-item" data-route="overview"><svg class="icon"><use href="#i-grid"/></svg><span>Tổng quan</span></button>
+        <button type="button" class="nav-item" data-route="attendance"><svg class="icon"><use href="#i-people"/></svg><span>Sĩ số</span></button>
+        <button type="button" class="nav-item" data-route="monitor"><svg class="icon"><use href="#i-camera"/></svg><span>Giám sát</span></button>
+        <button type="button" class="nav-item" data-route="room"><svg class="icon"><use href="#i-map"/></svg><span>Sơ đồ lớp</span></button>
+        <button type="button" class="nav-item" data-route="devices"><svg class="icon"><use href="#i-chip"/></svg><span>Thiết bị</span></button>
+        <button type="button" class="nav-item" data-route="charts"><svg class="icon"><use href="#i-chart"/></svg><span>Biểu đồ</span></button>
+        <button type="button" class="nav-item" data-route="alerts"><svg class="icon"><use href="#i-bell"/></svg><span>Cảnh báo</span></button>
+        <button type="button" class="nav-item" data-route="energy"><svg class="icon"><use href="#i-bolt"/></svg><span>Điện năng</span></button>
+        <button type="button" class="nav-item" data-route="materials"><svg class="icon"><use href="#i-book"/></svg><span>Học liệu</span></button>
+        <button type="button" class="nav-item" data-route="evac"><svg class="icon"><use href="#i-exit"/></svg><span>Sơ tán</span></button>
+        <button type="button" class="nav-item" data-route="settings"><svg class="icon"><use href="#i-settings"/></svg><span>Cài đặt</span></button>
+      </nav>
+      <div class="sidebar-bottom">
+        <div class="sidebar-mark"><span class="dot-orbit"></span><span>YOLO UNO · Cloudflare</span></div>
+        <button type="button" class="sidebar-install" data-route="settings"><svg class="icon"><use href="#i-download"/></svg>Cài SCAI<svg class="icon chevron"><use href="#i-chevron"/></svg></button>
+      </div>
+    </aside>
+
+    <main class="content">
+      <header class="topbar">
+        <div class="topbar-left">
+          <div class="mobile-brand"><span class="mobile-symbol" aria-hidden="true"><img src="./icons/logo-original.png" width="25" height="25" alt=""></span><strong>SCAI</strong></div>
+          <span class="overline" id="current-date">Hôm nay</span>
+          <h1 id="page-title">Tổng quan</h1>
+        </div>
+        <div class="topbar-right"><span class="demo-status" id="connection-pill"><span class="demo-circle"></span><span id="connection-label">Chưa kết nối</span></span><button class="secondary-button header-auth" id="auth-toggle" type="button">Đăng nhập</button><button class="header-icon" type="button" data-route="settings" aria-label="Mở cài đặt"><svg class="icon"><use href="#i-settings"/></svg></button></div>
+      </header>
+      <div class="v6-fire" id="v6-fire" role="alert" hidden></div>
+
+      <section id="view-home" class="view home x-home" data-view="home" aria-labelledby="home-title">
+        <div class="x-hero">
+          <div class="x-blob x-b1" aria-hidden="true"></div><div class="x-blob x-b2" aria-hidden="true"></div><div class="x-sun" aria-hidden="true"></div>
+          <div class="x-hero-grid">
+            <div class="x-hero-text">
+              <p class="home-eyebrow">Dự án KHKT · Lĩnh vực Hệ thống nhúng · THPT Hồ Thị Kỷ, Cà Mau</p>
+              <h2 id="home-title" class="x-title"><span class="x-t1">SMART</span><span class="x-t2">CLASS</span><span class="x-t3">AI</span></h2>
+              <p class="x-sub">Phòng học thông minh</p>
+              <p class="home-lead">Mô hình lớp học tự bật đèn, quạt theo môi trường, điểm danh bằng camera AI và thẻ RFID, mở cửa an toàn và cho giáo viên theo dõi, điều khiển mọi thiết bị qua website.</p>
+              <div class="home-cta"><button type="button" class="primary-button" data-route="overview">Xem số liệu trực tiếp</button><button type="button" class="secondary-button" data-home-scroll="home-how">Cách hệ thống hoạt động</button></div>
+            </div>
+            <div class="x-stage">
+              <div class="x-ring x-r1" aria-hidden="true"></div><div class="x-ring x-r2" aria-hidden="true"></div>
+              <span class="x-chip x-c1"><svg class="icon"><use href="#i-sun"/></svg>Đèn D3</span><span class="x-chip x-c2"><svg class="icon"><use href="#i-wind"/></svg>Quạt D7</span><span class="x-chip x-c3"><svg class="icon"><use href="#i-camera"/></svg>Camera AI</span><span class="x-chip x-c4"><svg class="icon"><use href="#i-shield"/></svg>RFID</span>
+              <aside class="home-live-card x-live" aria-label="Lớp học lúc này">
+                <div class="hl-head"><span class="hl-title">Lớp học lúc này</span><span class="hl-chip" id="hl-chip">Ngoại tuyến</span></div>
+                <div class="hl-score"><svg viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="50" class="hl-track"/><circle cx="60" cy="60" r="50" class="hl-arc" id="hl-arc" stroke-dasharray="0 400" transform="rotate(-90 60 60)"/></svg><div><b id="hl-score">—</b><span>Điểm sức khỏe lớp</span></div></div>
+                <div class="hl-grid">
+                  <div><svg class="icon"><use href="#i-thermo"/></svg><b id="hl-temp">—</b><span>Nhiệt độ</span></div>
+                  <div><svg class="icon"><use href="#i-drop"/></svg><b id="hl-hum">—</b><span>Độ ẩm</span></div>
+                  <div><svg class="icon"><use href="#i-sun"/></svg><b id="hl-light">—</b><span>Ánh sáng</span></div>
+                </div>
+                <p class="hl-foot" id="hl-foot">Số đo thật từ YOLO UNO; khi mạch ngoại tuyến sẽ không hiện số.</p>
+              </aside>
+            </div>
+          </div>
+          <div class="home-stats x-stats">
+            <div><b>19</b><span>bộ phận được quản lý trên web</span></div>
+            <div><b>10</b><span>học sinh điểm danh bằng AI + RFID</span></div>
+            <div><b>12</b><span>mục chức năng trên website</span></div>
+            <div><b>24/7</b><span>giám sát môi trường lớp học</span></div>
+          </div>
+        </div>
+
+        <div class="x-marquee" aria-label="Linh kiện"><div class="x-track"><div><span>YOLO UNO · ESP32-S3</span><i aria-hidden="true">✦</i><span>DHT20</span><i aria-hidden="true">✦</i><span>Cảm biến ánh sáng</span><i aria-hidden="true">✦</i><span>RFID MFRC522</span><i aria-hidden="true">✦</i><span>Camera AI OhStem</span><i aria-hidden="true">✦</i><span>LCD 1602</span><i aria-hidden="true">✦</i><span>Servo D13</span><i aria-hidden="true">✦</i><span>Quạt PWM D7</span><i aria-hidden="true">✦</i><span>Cloudflare Worker</span><i aria-hidden="true">✦</i><span>HTTPS</span><i aria-hidden="true">✦</i></div><div aria-hidden="true"><span>YOLO UNO · ESP32-S3</span><i aria-hidden="true">✦</i><span>DHT20</span><i aria-hidden="true">✦</i><span>Cảm biến ánh sáng</span><i aria-hidden="true">✦</i><span>RFID MFRC522</span><i aria-hidden="true">✦</i><span>Camera AI OhStem</span><i aria-hidden="true">✦</i><span>LCD 1602</span><i aria-hidden="true">✦</i><span>Servo D13</span><i aria-hidden="true">✦</i><span>Quạt PWM D7</span><i aria-hidden="true">✦</i><span>Cloudflare Worker</span><i aria-hidden="true">✦</i><span>HTTPS</span><i aria-hidden="true">✦</i></div></div></div>
+
+        <section class="x-sec" aria-labelledby="home-problem">
+          <p class="x-kicker">01</p><h3 id="home-problem" class="x-h">Từ vấn đề đến giải pháp</h3>
+          <div class="x-bento">
+            <article class="x-tile x-dark x-big">
+              <h4>Vấn đề</h4>
+              <ol class="x-problems">
+                <li><b>Điểm danh tốn thời gian</b><span>Gọi tên đầu giờ mất nhiều phút mỗi tiết, dễ sót hoặc ghi nhầm khi lớp đông.</span></li>
+                <li><b>Lãng phí điện</b><span>Đèn, quạt thường bật suốt buổi kể cả khi đủ sáng, trời mát hoặc lớp đã trống.</span></li>
+                <li><b>Khó theo dõi môi trường và an toàn</b><span>Giáo viên không biết lớp nóng, thiếu sáng hay ngột ngạt lúc nào; khi có sự cố khó biết em nào chưa ra ngoài.</span></li>
+              </ol>
+            </article>
+            <article class="x-tile x-sky"><span class="x-ico"><svg class="icon"><use href="#i-thermo"/></svg></span><h4>Giám sát môi trường</h4><p>DHT20 và cảm biến ánh sáng gửi số đo lên web mỗi vài giây; biểu đồ 24 giờ đến 30 ngày.</p></article>
+            <article class="x-tile x-yellow"><span class="x-ico"><svg class="icon"><use href="#i-bolt"/></svg></span><h4>Tự động bật đèn, quạt</h4><p>Đèn bật khi thiếu sáng, quạt chạy khi nóng; ngưỡng chỉnh ngay trên web, không cần nạp lại chương trình.</p></article>
+            <article class="x-tile x-white"><span class="x-ico"><svg class="icon"><use href="#i-camera"/></svg></span><h4>Điểm danh AI + RFID</h4><p>Camera AI nhận diện 10 học sinh, thẻ RFID mở cửa; mỗi em chỉ được tính một lần trong một phiên.</p></article>
+            <article class="x-tile x-deep"><span class="x-ico"><svg class="icon"><use href="#i-grid"/></svg></span><h4>Quản lý tập trung</h4><p>Sơ đồ lớp bấm để điều khiển, nhật ký thao tác, thống kê điện năng, học liệu và điểm danh sơ tán.</p></article>
+          </div>
+        </section>
+
+        <section class="x-sec" id="home-how" aria-labelledby="home-how-title">
+          <p class="x-kicker">02</p><h3 id="home-how-title" class="x-h">Cách hoạt động</h3>
+          <ol class="x-flow">
+            <li><span class="x-node"><svg class="icon"><use href="#i-thermo"/></svg></span><b>Đo</b><span>Cảm biến đo nhiệt độ, độ ẩm, ánh sáng; camera và RFID nhận diện học sinh.</span></li>
+            <li><span class="x-node"><svg class="icon"><use href="#i-chip"/></svg></span><b>Xử lý tại chỗ</b><span>YOLO UNO so với ngưỡng, bật/tắt đèn, quạt, mở cửa, nắp thùng rác ngay cả khi mất mạng.</span></li>
+            <li><span class="x-node"><svg class="icon"><use href="#i-signal"/></svg></span><b>Đồng bộ</b><span>Mạch gửi dữ liệu qua HTTPS lên Cloudflare Worker, nhận lệnh và ngưỡng mới.</span></li>
+            <li><span class="x-node"><svg class="icon"><use href="#i-grid"/></svg></span><b>Quản lý</b><span>Giáo viên xem số liệu, điều khiển và điểm danh trên website, cài được như ứng dụng điện thoại.</span></li>
+          </ol>
+          <div class="home-grid2 x-tables">
+            <div class="home-table"><h4>Cảm biến</h4><table><thead><tr><th>Cảm biến</th><th>Đo</th><th>Chân</th></tr></thead><tbody>
+              <tr><td>DHT20</td><td>Nhiệt độ, độ ẩm</td><td>I2C</td></tr>
+              <tr><td>Cảm biến ánh sáng</td><td>Độ sáng (%)</td><td>A1</td></tr>
+              <tr><td>Siêu âm</td><td>Tay gần thùng rác</td><td>A3/A2</td></tr>
+              <tr><td>RFID MFRC522</td><td>Thẻ học sinh</td><td>I2C</td></tr>
+              <tr><td>Camera AI OhStem</td><td>Nhận diện khuôn mặt (tại camera)</td><td>UART</td></tr>
+            </tbody></table></div>
+            <div class="home-table"><h4>Thiết bị điều khiển</h4><table><thead><tr><th>Thiết bị</th><th>Hoạt động</th><th>Chân</th></tr></thead><tbody>
+              <tr><td>Đèn LED</td><td>Bật khi ánh sáng dưới ngưỡng</td><td>D3</td></tr>
+              <tr><td>Quạt (PWM)</td><td>Chạy khi nhiệt độ trên ngưỡng</td><td>D7</td></tr>
+              <tr><td>Servo cửa</td><td>Mở 5 giây khi quẹt thẻ hợp lệ</td><td>D13</td></tr>
+              <tr><td>Servo thùng rác</td><td>Mở nắp khi tay gần &lt; 10 cm</td><td>D12</td></tr>
+              <tr><td>LCD 1602, LED RGB</td><td>Hiện thông số, trạng thái</td><td>I2C, A0</td></tr>
+            </tbody></table></div>
+          </div>
+        </section>
+
+        <section class="x-sec x-ai" aria-labelledby="home-ai-title">
+          <div class="x-ai-text">
+            <p class="x-kicker">03</p><h3 id="home-ai-title" class="x-h">Camera AI</h3>
+            <ol class="x-steps"><li>Giáo viên mở phiên điểm danh trên web.</li><li>Học sinh đứng trước camera; camera nhận diện ngay trên thiết bị.</li><li>Chỉ kết quả đủ tin cậy (từ 90/100, 2 lần liên tiếp) mới được gửi.</li><li>Web cập nhật sĩ số, mỗi em tính một lần trong phiên.</li></ol>
+            <p class="home-note">Web chỉ nhận tên nhãn, không nhận hình ảnh khuôn mặt. Danh sách học sinh chỉ quản trị viên xem được.</p>
+          </div>
+          <div class="x-scan" aria-hidden="true">
+            <span class="home-live">PHIÊN ĐIỂM DANH</span>
+            <div class="x-frame"><i></i><i></i><i></i><i></i><svg class="icon x-face" viewBox="0 0 64 64"><circle cx="32" cy="26" r="12"/><path d="M12 58c3-11 11-17 20-17s17 6 20 17"/></svg><span class="x-line"></span><span class="x-conf">90/100 ✓</span></div>
+            <p>Nhận diện → kiểm tra độ tin cậy → ghi sĩ số</p><small>Hình minh họa quy trình</small>
+          </div>
+        </section>
+
+        <section class="x-sec x-results" aria-labelledby="home-result">
+          <p class="x-kicker">04</p><h3 id="home-result" class="x-h">Kết quả</h3>
+          <div class="x-res">
+            <article><b>1 lần</b><h4>mỗi học sinh trong một phiên</h4><p>Đã kiểm thử phần mềm với 10.550 lượt quét giả lập, gồm 10.000 lượt lặp lại. Chưa đo trên camera thật.</p></article>
+            <article><b>Đang đo</b><h4>thời gian điểm danh cả lớp</h4><p>So sánh với gọi tên thủ công theo kế hoạch thử nghiệm trong báo cáo.</p></article>
+            <article><b>Đang đo</b><h4>điện năng tiết kiệm</h4><p>Website tự ghi giờ bật đèn, quạt mỗi ngày.</p><button type="button" class="text-action" data-route="energy">Xem mục Điện năng</button></article>
+          </div>
+        </section>
+
+        <section class="x-cta" aria-labelledby="home-team">
+          <div><h3>Xem lớp học ngay bây giờ</h3><div class="home-cta"><button type="button" class="primary-button" data-route="overview">Mở bảng điều khiển</button><button type="button" class="secondary-button" data-route="charts">Xem lịch sử</button></div></div>
+          <div class="x-team"><h4 id="home-team">Nhóm thực hiện</h4><p><strong>Trường THPT Hồ Thị Kỷ, Cà Mau</strong> · Năm học 2026–2027</p><p>Học sinh thực hiện: ____________ · Giáo viên hướng dẫn: ____________</p></div>
+        </section>
+        <footer class="home-footer">© 2026 Smart Class AI · THPT Hồ Thị Kỷ, Cà Mau · Cuộc thi Khoa học kỹ thuật</footer>
+      </section>
+
+      <section id="view-overview" class="view" data-view="overview" aria-labelledby="overview-head" hidden>
+        <div class="ov-hero">
+          <p class="ov-live"><span class="ov-dot" id="ov-dot"></span><span id="ov-live-text">Ngoại tuyến</span> · <span data-bind="className">Lớp học SCAI</span></p>
+          <h2 id="overview-head">Lớp học hôm nay</h2>
+          <p class="ov-sub">Số đo mới nhất từ YOLO UNO và trạng thái thiết bị trong phòng.</p>
+          <p class="ov-time">Cập nhật: <b id="ov-time">--</b></p>
+          <svg class="ov-art" viewBox="0 0 640 300" role="img" aria-label="Hình minh họa phòng học: đèn, quạt, máy lạnh, camera, cửa và bàn học sinh">
+            <defs><linearGradient id="ovRoom" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2a4a96" stop-opacity=".55"/><stop offset="1" stop-color="#14245a" stop-opacity=".35"/></linearGradient>
+            <radialGradient id="ovLamp"><stop offset="0" stop-color="#ffe58a" stop-opacity=".9"/><stop offset="1" stop-color="#ffe58a" stop-opacity="0"/></radialGradient></defs>
+            <g class="ov-cloud"><ellipse cx="520" cy="40" rx="44" ry="13"/><ellipse cx="548" cy="32" rx="26" ry="10"/></g>
+            <g id="ov-wifi" class="ov-wifi"><circle cx="560" cy="150" r="30"/><circle cx="560" cy="150" r="19"/><circle cx="560" cy="150" r="9" class="ov-wcore"/></g>
+            <path class="ov-link" d="M478 214 C 515 200, 530 180, 548 162"/>
+            <rect x="110" y="62" width="370" height="200" rx="10" fill="url(#ovRoom)" class="ov-wall"/>
+            <line x1="110" y1="214" x2="480" y2="214" class="ov-grid"/><line x1="233" y1="62" x2="233" y2="262" class="ov-grid"/><line x1="356" y1="62" x2="356" y2="262" class="ov-grid"/>
+            <rect x="215" y="80" width="160" height="44" rx="6" class="ov-board"/><text x="295" y="107" class="ov-boardtxt">SMART CLASS AI</text>
+            <g id="ov-lamp"><circle cx="160" cy="150" r="46" fill="url(#ovLamp)" class="ov-glow"/><line x1="160" y1="62" x2="160" y2="88" class="ov-cord"/><path d="M144 88h32l-6 14h-20z" class="ov-shade"/><circle cx="160" cy="106" r="5" class="ov-bulb"/></g>
+            <g id="ov-fan" class="ov-fan"><circle cx="160" cy="180" r="22" class="ov-fanring"/><g class="ov-blades"><ellipse cx="160" cy="169" rx="6" ry="11"/><ellipse cx="160" cy="191" rx="6" ry="11"/><ellipse cx="149" cy="180" rx="11" ry="6"/><ellipse cx="171" cy="180" rx="11" ry="6"/></g><circle cx="160" cy="180" r="3.5" class="ov-hub"/></g>
+            <g id="ov-cam"><rect x="420" y="78" width="38" height="24" rx="6" class="ov-camb"/><circle cx="439" cy="90" r="6" class="ov-camlens"/></g>
+            <g id="ov-ac" class="ov-ac"><rect x="250" y="136" width="90" height="22" rx="6" class="ov-acbody"/><line x1="258" y1="152" x2="332" y2="152" class="ov-acvent"/><circle cx="330" cy="143" r="2.6" class="ov-acled"/><g class="ov-acair"><path d="M266 164 q4 8 0 16"/><path d="M295 164 q4 8 0 16"/><path d="M324 164 q4 8 0 16"/></g></g>
+            <rect x="452" y="160" width="20" height="54" rx="2" class="ov-door" id="ov-door"/>
+            <g class="ov-desks">
+              <rect x="186" y="232" width="52" height="16" rx="4"/><rect x="250" y="232" width="52" height="16" rx="4"/><rect x="314" y="232" width="52" height="16" rx="4"/><rect x="378" y="232" width="52" height="16" rx="4"/>
+              <circle cx="212" cy="222" r="9" class="ov-st"/><circle cx="276" cy="222" r="9" class="ov-st"/><circle cx="340" cy="222" r="9" class="ov-st"/><circle cx="404" cy="222" r="9" class="ov-st"/>
+            </g>
+          </svg>
+          <div class="ov-gauges"><div class="ov-gauge" data-g="temp"><svg viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="50" class="ovg-track"/><circle cx="60" cy="60" r="50" class="ovg-arc" stroke-dasharray="0 400" transform="rotate(-90 60 60)"/></svg><div class="ovg-txt"><svg class="icon"><use href="#i-thermo"/></svg><b>--</b><span>Nhiệt độ</span></div></div><div class="ov-gauge" data-g="hum"><svg viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="50" class="ovg-track"/><circle cx="60" cy="60" r="50" class="ovg-arc" stroke-dasharray="0 400" transform="rotate(-90 60 60)"/></svg><div class="ovg-txt"><svg class="icon"><use href="#i-drop"/></svg><b>--</b><span>Độ ẩm</span></div></div><div class="ov-gauge" data-g="light"><svg viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="50" class="ovg-track"/><circle cx="60" cy="60" r="50" class="ovg-arc" stroke-dasharray="0 400" transform="rotate(-90 60 60)"/></svg><div class="ovg-txt"><svg class="icon"><use href="#i-sun"/></svg><b>--</b><span>Ánh sáng</span></div></div><div class="ov-gauge" data-g="score"><svg viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="50" class="ovg-track"/><circle cx="60" cy="60" r="50" class="ovg-arc" stroke-dasharray="0 400" transform="rotate(-90 60 60)"/></svg><div class="ovg-txt"><svg class="icon"><use href="#i-shield"/></svg><b>--</b><span>Điểm lớp học</span></div></div></div>
+        </div>
+        <div class="overview-grid">
+          <article class="card attendance-summary">
+            <div class="tile-head"><div class="tile-label"><span class="tile-icon tile-icon-blue"><svg class="icon"><use href="#i-people"/></svg></span><h3>Sĩ số hôm nay</h3></div><span class="demo-chip" id="attendance-chip">Cần đăng nhập</span></div>
+            <div class="big-attendance"><strong data-bind="present">—</strong><span>/ <span data-bind="total">—</span></span></div>
+            <p class="value-caption">Học sinh có mặt</p>
+            <div class="progress-track"><div class="progress-fill" data-progress></div></div>
+            <div class="summary-foot"><div><b data-bind="absent">—</b> học sinh vắng</div><button type="button" class="text-action" data-route="attendance">Chi tiết <svg class="icon"><use href="#i-arrow"/></svg></button></div>
+          </article>
+          <article class="card ai-summary">
+            <div class="tile-head"><div class="tile-label"><span class="tile-icon tile-icon-violet"><svg class="icon"><use href="#i-shield"/></svg></span><h3>An toàn</h3></div><span class="offline-chip">Xem hình công khai</span></div>
+            <div class="ai-illustration" aria-hidden="true"><span class="radar radar-one"></span><span class="radar radar-two"></span><svg class="icon"><use href="#i-camera"/></svg></div>
+            <div class="ai-summary-foot"><strong>Camera AI · Xem trạng thái điểm danh</strong><button type="button" class="text-action" data-route="monitor">Giám sát <svg class="icon"><use href="#i-arrow"/></svg></button></div>
+          </article>
+        </div>
+        <div class="wide-section-head"><h3>Môi trường lớp học</h3><span class="demo-chip" id="sensor-chip">Chưa có số đo</span></div>
+        <div class="sensor-grid sensor-grid-3">
+          <article class="card sensor-tile"><div class="sensor-top"><span class="sensor-icon thermo"><svg class="icon"><use href="#i-thermo"/></svg></span><span class="sensor-name">Nhiệt độ</span></div><div class="sensor-reading"><span id="reading-temp">—</span><span>°C</span></div></article>
+          <article class="card sensor-tile"><div class="sensor-top"><span class="sensor-icon humidity"><svg class="icon"><use href="#i-drop"/></svg></span><span class="sensor-name">Độ ẩm</span></div><div class="sensor-reading"><span id="reading-humidity">—</span><span>%</span></div></article>
+          <article class="card sensor-tile"><div class="sensor-top"><span class="sensor-icon light"><svg class="icon"><use href="#i-sun"/></svg></span><span class="sensor-name">Ánh sáng</span></div><div class="sensor-reading"><span id="reading-light">—</span><span>%</span></div></article>
+        </div>
+        <div class="v6-health-row">
+          <article class="card v6-health" aria-labelledby="v6-health-title"><div class="tile-head"><h3 id="v6-health-title">Điểm sức khỏe lớp học</h3><span class="demo-chip" id="v6-health-chip">—</span></div><div id="v6-health"></div></article>
+          <div class="sensor-grid v6-extra-sensors" id="v6-extra-sensors"></div>
+        </div>
+        <div class="notice-banner" id="sync-notice"><svg class="icon"><use href="#i-signal"/></svg><span>Chưa có thông số từ YOLO UNO. Web không sử dụng dữ liệu mẫu.</span></div>
+        <div class="wide-section-head"><h3>Điều khiển thiết bị</h3><span class="demo-chip">Chỉ quản trị viên</span></div>
+        <article class="card private-gate" id="controls-gate"><h3>Đăng nhập để điều khiển</h3><p>Thông số môi trường luôn công khai. Bật/tắt đèn, quạt và mở cửa cần tài khoản quản trị.</p><button type="button" class="primary-button" data-login>Đăng nhập</button></article>
+        <section class="card controls-panel" id="controls-panel" hidden aria-label="Điều khiển thiết bị">
+          <div class="control-topline"><div><strong>Hệ thống</strong><p>Thiết bị chỉ thực thi lệnh khi đang trực tuyến</p></div><button class="primary-button compact" id="cmd-master">Bật hệ thống</button></div>
+          <div class="controls-grid">
+            <div class="control-tile"><h3><svg class="icon"><use href="#i-sun"/></svg> Đèn D3</h3><label>Chế độ <select id="light-mode"><option value="auto" id="light-auto-label">Tự động (ánh sáng dưới 30%)</option><option value="manual">Thủ công</option></select></label><button class="secondary-button" id="cmd-light">Bật đèn</button><small id="light-status">Chưa có phản hồi</small></div>
+            <div class="control-tile"><h3><svg class="icon"><use href="#i-wind"/></svg> Quạt D7</h3><label>Chế độ <select id="fan-mode"><option value="auto" id="fan-auto-label">Tự động (trên 30°C)</option><option value="manual">Thủ công</option></select></label><label>Tốc độ quạt <output id="fan-value">0%</output><input id="fan-speed" type="range" min="0" max="100" step="5" value="0"></label><button class="secondary-button" id="cmd-fan">Áp dụng tốc độ</button><small id="fan-status">Chưa có phản hồi</small></div>
+            <div class="control-tile v6-ac-tile" id="v6-ac-tile"><h3><svg class="icon"><use href="#i-wind"/></svg> Máy lạnh</h3><small>Chưa có phản hồi</small></div>
+            <div class="control-tile"><h3><svg class="icon"><use href="#i-shield"/></svg> Cửa servo D13</h3><p>Chỉ thử khi khu vực cửa an toàn. Lệnh mở tối đa 5 giây rồi tự đóng.</p><button class="primary-button compact" id="cmd-door-open">Mở cửa 5 giây</button><button class="secondary-button" id="cmd-door-close">Đóng cửa ngay</button><small id="door-status">Chưa có phản hồi</small></div>
+          </div>
+          <p class="control-footnote" id="command-status" aria-live="polite">Trạng thái thiết bị lấy từ lần phản hồi gần nhất của mạch; lệnh gửi thành công chưa có nghĩa là motor đã thực thi.</p>
+        </section>
+      </section>
+
+      <section id="view-attendance" class="view" data-view="attendance" aria-labelledby="attendance-head" hidden>
+        <div class="section-head"><div><span class="kicker">ĐIỂM DANH AI + RFID</span><h2 id="attendance-head">Sĩ số lớp học</h2></div><span class="demo-chip">Dữ liệu thật</span></div>
+        <article class="card private-gate" id="attendance-gate"><h3>Thông tin học sinh được bảo vệ</h3><p>Đăng nhập quản trị để xem danh sách, UID, lịch sử quét và số có mặt.</p><button type="button" class="primary-button" data-login>Đăng nhập</button></article>
+        <div id="attendance-private" hidden>
+          <article class="card attendance-session-controls" aria-label="Phiên điểm danh" style="margin-bottom:16px"><div class="tile-head"><h3>Phiên điểm danh</h3><span id="session-state" class="demo-chip" aria-live="polite">Chưa tải</span></div><p id="session-device-note" class="muted-note" aria-live="polite">Đang kiểm tra kết nối.</p><div class="camera-buttons"><button type="button" class="primary-button" id="session-start" disabled>Bắt đầu điểm danh</button><button type="button" class="secondary-button" id="session-stop" disabled>Kết thúc điểm danh</button><button type="button" class="secondary-button" id="session-current">Xem phiên hiện tại</button><button type="button" class="secondary-button" id="v6-att-export"><svg class="icon"><use href="#i-download"/></svg>Xuất Excel các phiên</button></div></article>
+          <div class="attendance-page-grid">
+            <article class="card attendance-hero"><div class="tile-label"><span class="tile-icon tile-icon-blue"><svg class="icon"><use href="#i-people"/></svg></span><h3>Điểm danh theo phiên</h3></div><div class="attendance-hero-center"><div class="attendance-count"><strong data-bind="present">—</strong><span> / <span data-bind="total">—</span></span><p>Học sinh có mặt</p></div><div class="attendance-donut" id="attendance-donut" role="progressbar" aria-label="Tỷ lệ có mặt" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div><strong data-bind="percent">—</strong></div></div></div><div class="attendance-stats"><div><strong data-bind="present">—</strong><span>Có mặt</span></div><div><strong data-bind="absent">—</strong><span>Chưa điểm danh</span></div><div><strong data-bind="total">—</strong><span>Tổng sĩ số</span></div></div></article>
+            <article class="card attendance-edit"><h3>Danh sách học sinh</h3><label for="attendance-date">Chọn ngày</label><input id="attendance-date" type="date"><div class="attendance-roster" id="roster" aria-live="polite">Chưa có dữ liệu.</div><p class="muted-note">Cả 10 học sinh dùng AI; chỉ Chí Kiên và Thanh Tân có thẻ RFID. Mỗi học sinh chỉ được tính một lần trong một phiên.</p></article>
+          </div>
+          <article class="card announcement-card"><div><span class="kicker">THÔNG BÁO SĨ SỐ</span><h3 id="announcement-text">Chưa có dữ liệu điểm danh</h3></div><button class="secondary-button" type="button" id="copy-announcement"><svg class="icon"><use href="#i-copy"/></svg>Sao chép</button></article>
+          <article class="card history-panel"><h3>Lịch sử ngày đã điểm danh</h3><div id="history-days">Đang tải...</div><h3>Hoạt động quét thẻ của ngày chọn</h3><div id="scan-events">Chưa có lượt quét.</div></article>
+        </div>
+      </section>
+
+      <section id="view-monitor" class="view" data-view="monitor" aria-labelledby="monitor-head" hidden>
+        <div class="section-head"><div><span class="kicker">GIÁM SÁT AN TOÀN</span><h2 id="monitor-head">Camera & AI</h2></div><span class="offline-chip">Xem hình công khai</span></div>
+        <div class="monitor-grid">
+          <div class="camera-screen" aria-label="Màn hình camera OhStem công khai">
+            <div class="camera-screen-head"><span class="monitor-camera-badge">OHSTEM CAM 01</span><span class="camera-signal" id="camera-signal">Chưa có URL</span></div>
+            <div class="camera-empty" id="camera-placeholder"><div class="camera-empty-icon"><svg class="icon"><use href="#i-camera"/></svg></div><strong>Camera trực tiếp</strong><span>Nhập địa chỉ trang xem Camera OhStem hoặc cấu hình CAMERA_PUBLIC_URL trên Worker.</span></div>
+            <iframe id="camera-frame" class="camera-frame" title="Hình ảnh Camera OhStem" referrerpolicy="no-referrer" sandbox="allow-scripts allow-forms allow-same-origin" loading="lazy" hidden></iframe>
+            <div class="camera-screen-bottom">SCAI · Camera OhStem · Kết quả điểm danh riêng tư</div>
+          </div>
+          <div class="monitor-side">
+            <article class="card monitor-status"><span class="tile-icon tile-icon-violet"><svg class="icon"><use href="#i-camera"/></svg></span><h3>Xem Camera OhStem</h3><p>Ai truy cập website cũng thấy mục này. Video chỉ hiển thị nếu camera cho phép truy cập và trình duyệt chấp nhận luồng xem.</p><label class="camera-label" for="camera-url">Địa chỉ xem camera</label><input id="camera-url" class="camera-url" type="url" placeholder="http://192.168.x.x" autocomplete="off" inputmode="url" spellcheck="false"/><div class="camera-buttons"><button type="button" class="secondary-button" id="camera-save">Áp dụng ở máy này</button><a class="secondary-button" id="camera-open" target="_blank" rel="noopener noreferrer" href="#">Mở camera riêng</a></div><p id="camera-help" class="camera-help">HTTP từ camera LAN thường bị chặn trong website HTTPS. Khi đó mở camera ở tab riêng, dùng cùng mạng Wi-Fi.</p></article>
+            <article class="card monitor-status second"><span class="tile-icon tile-icon-muted"><svg class="icon"><use href="#i-shield"/></svg></span><h3>AI nhận diện và cảnh báo</h3><strong id="camera-ai-status">Chưa xác minh kết nối nhận diện</strong><p>Chỉ ghi nhận khi phiên điểm danh đang mở. Không đưa camera ra Internet nếu chưa có sự đồng ý phù hợp của người trong lớp.</p></article>
+            <article class="card monitor-status" id="camera-roster-gate"><h3>Danh sách lớp</h3><p>Đăng nhập quản trị để xem danh sách riêng tư.</p><button type="button" class="primary-button" data-login>Đăng nhập</button></article>
+            <article class="card monitor-status" id="camera-roster-private" hidden><h3>Danh sách lớp</h3><strong id="camera-roster-count">—</strong><p id="camera-roster-note" aria-live="polite">Đang tải danh sách.</p><div class="attendance-roster" id="camera-roster-list"></div><p>Trạng thái đồng bộ theo phiên điểm danh đang xem.</p></article>
+          </div>
+        </div>
+      </section>
+
+      <section id="view-room" class="view" data-view="room" aria-labelledby="room-head" hidden>
+        <div class="section-head"><div><h2 id="room-head">Sơ đồ lớp học</h2></div><span class="demo-chip" id="room-chip">Bản sao số</span></div>
+        <div class="v6-room"><div class="card v6-room-map" id="v6-room-map"></div><div id="v6-room-side"></div></div>
+      </section>
+      <section id="view-devices" class="view" data-view="devices" aria-labelledby="devices-head" hidden>
+        <div class="section-head"><div><h2 id="devices-head">Toàn bộ thiết bị trong lớp</h2></div></div>
+        <div id="v6-devices"></div>
+      </section>
+      <section id="view-charts" class="view" data-view="charts" aria-labelledby="charts-head" hidden>
+        <div class="section-head"><div><h2 id="charts-head">Biểu đồ lịch sử</h2></div><span class="demo-chip">Mỗi phút một điểm đo</span></div>
+        <div id="v6-charts"></div>
+      </section>
+      <section id="view-alerts" class="view" data-view="alerts" aria-labelledby="alerts-head" hidden>
+        <div class="section-head"><div><h2 id="alerts-head">Cảnh báo cháy & nhật ký thao tác</h2></div></div>
+        <div id="v6-alerts"></div>
+      </section>
+      <section id="view-energy" class="view" data-view="energy" aria-labelledby="energy-head" hidden>
+        <div class="section-head"><div><h2 id="energy-head">Thống kê điện năng</h2></div></div>
+        <div id="v6-energy"></div>
+      </section>
+      <section id="view-materials" class="view" data-view="materials" aria-labelledby="materials-head" hidden>
+        <div class="section-head"><div><h2 id="materials-head">Học liệu cho học sinh</h2></div><span class="demo-chip">Học sinh xem không cần đăng nhập</span></div>
+        <div id="v6-materials"></div>
+      </section>
+      <section id="view-evac" class="view" data-view="evac" aria-labelledby="evac-head" hidden>
+        <div class="section-head"><div><h2 id="evac-head">Điểm danh sơ tán khẩn cấp</h2></div></div>
+        <div id="v6-evac"></div>
+      </section>
+
+      <section id="view-settings" class="view" data-view="settings" aria-labelledby="settings-head" hidden>
+        <div class="section-head"><div><span class="kicker">ỨNG DỤNG SMART CLASS AI</span><h2 id="settings-head">Cài đặt</h2></div></div>
+        <article class="card install-panel"><div class="install-hero"><div class="install-icon"><svg class="icon"><use href="#i-download"/></svg></div><div><h3>Cài SCAI lên điện thoại</h3><p>Mở ứng dụng từ màn hình chính như một app thông thường.</p></div><button type="button" class="primary-button compact" id="install-now" hidden><svg class="icon"><use href="#i-download"/></svg>Cài ngay</button></div>
+          <div class="platform-toggle" role="tablist" aria-label="Hướng dẫn cho hệ điều hành"><button type="button" class="platform-button selected" role="tab" id="tab-android" aria-selected="true" aria-controls="steps-android" data-platform="android">Android</button><button type="button" class="platform-button" role="tab" id="tab-ios" aria-selected="false" aria-controls="steps-ios" data-platform="ios">iPhone / iPad</button></div>
+          <div class="steps" id="steps-android" role="tabpanel" aria-labelledby="tab-android"><div class="step"><b>01</b><span>Mở link website bằng <strong>Chrome</strong>.</span></div><div class="step"><b>02</b><span>Nhấn menu <strong>⋮</strong> của trình duyệt.</span></div><div class="step"><b>03</b><span>Chọn <strong>Cài đặt ứng dụng</strong> hoặc <strong>Thêm vào màn hình chính</strong>.</span></div></div>
+          <div class="steps" id="steps-ios" role="tabpanel" aria-labelledby="tab-ios" hidden><div class="step"><b>01</b><span>Mở link website bằng <strong>Safari</strong>.</span></div><div class="step"><b>02</b><span>Nhấn biểu tượng <strong>Chia sẻ</strong> <svg class="icon inline-icon"><use href="#i-share"/></svg>.</span></div><div class="step"><b>03</b><span>Chọn <strong>Thêm vào Màn hình chính</strong>, sau đó nhấn <strong>Thêm</strong>.</span></div></div>
+          <div class="install-note">Website được triển khai cùng Cloudflare Worker qua HTTPS để bảo mật điểm danh và điều khiển.</div>
+        </article>
+        <article class="card v6-settings" id="v6-settings"></article>
+        <article class="card reset-panel"><div><h3>Dữ liệu và quyền truy cập</h3><p>Nhiệt độ, độ ẩm và ánh sáng công khai; điểm danh và điều khiển cần đăng nhập. Nếu thiết bị mất kết nối, màn hình sẽ hiện Offline, không giả lập số đo.</p></div><button type="button" class="secondary-button" id="settings-login" data-login>Đăng nhập quản trị</button></article>
+      </section>
+      <footer class="content-footer">SMART CLASS AI · Hệ thống quản lý lớp học</footer>
+    </main>
+  </div>
+  <div class="modal-scrim" id="auth-modal" hidden>
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="login-title"><button class="modal-close" id="auth-close" type="button" aria-label="Đóng">×</button><span class="kicker">BẢO MẬT SCAI</span><h2 id="login-title">Đăng nhập quản trị</h2><p>Chỉ quản trị viên được phép điều khiển thiết bị và xem điểm danh học sinh.</p><form id="auth-form"><label for="admin-password">Mật khẩu quản trị</label><input id="admin-password" type="password" autocomplete="current-password" required minlength="1"><p id="auth-error" class="form-error" hidden></p><button class="primary-button" type="submit">Đăng nhập</button></form></div>
+  </div>
+  <div class="toast" id="toast" aria-live="polite" role="status"></div>
+  <script src="./app.js?v=scai-v6" defer></script>
+  <script src="./v6.js?v=scai-v6" defer></script>
+</body>
+</html>

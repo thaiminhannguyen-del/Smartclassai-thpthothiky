@@ -1,0 +1,566 @@
+/* LHTM secure API: one Cloudflare Worker, D1, static site assets.
+   No students/attendance data on public endpoints, no secrets in static HTML.
+   Do not use UID alone as strong authentication for physical access. */
+const CLASS = Object.freeze([
+  ['chi_kien','Dư Chí Kiên','EB:B2:4B:05'],
+  ['gia_hung','Trần Gia Hưng',null],
+  ['hao_nam','Phan Hạo Nam',null],
+  ['the_phat','Trịnh Thế Phát',null],
+  ['hoang_thinh','Nguyễn Hoàng Thịnh',null],
+  ['thien_kim','Trương Thiên Kim',null],
+  ['kha_uyen','Trần Khả Uyên',null],
+  ['thanh_nguyen','Lê Châu Thanh Nguyên',null],
+  ['khanh_ngoc','Lý Khánh Ngọc',null],
+  ['thanh_tan','Nguyễn Thanh Tân','3D:AB:2A:06'],
+]);
+const CLASS_NAMES = CLASS.map(s=>s[1]);
+const STUDENT_IDS = new Set(CLASS.map(s=>s[0]));
+const RFID_IDS = new Map(CLASS.filter(s=>s[2]).map(s=>[s[2],s[0]]));
+const AI_CONFIDENCE = 90;
+const validSession = x => typeof x==='string' && /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(x);
+const normalizeLabel = x => typeof x==='string' && x.length<=48 && /^[A-Za-z_ ]+$/.test(x) ? x.trim().toLowerCase().replace(/ +/g,'_') : '';
+const DEVICE_ID = 'lhtm-yolo-uno';
+const SESSION_SECONDS = 8 * 60 * 60;
+const DEVICE_ONLINE_MS = 25000;
+
+/* ===== V6: ngưỡng chỉnh trên web [mặc định, nhỏ nhất, lớn nhất] =====
+   light_threshold, fan_temp_threshold, ac_temp_threshold được gửi xuống YOLO UNO (mặc định giống firmware).
+   Máy lạnh: bật khi nhiệt độ ≥ ac_temp_threshold (luôn cao hơn ngưỡng quạt); khi máy lạnh chạy thì quạt tắt. */
+const SETTINGS = Object.freeze({
+  light_threshold:[30,5,95], fan_temp_threshold:[30,20,40], ac_temp_threshold:[33,22,40],
+  co2_warn:[1000,400,5000], noise_yellow:[55,30,120], noise_red:[70,30,130],
+  smoke_threshold:[40,1,100], temp_rise:[2,0.5,10],
+  temp_good_min:[25,10,35], temp_good_max:[30,15,40], light_good:[40,1,100],
+  w_temp:[25,0,100], w_light:[25,0,100], w_co2:[25,0,100], w_noise:[25,0,100],
+  light_watts:[160,0,5000], fan_watts:[120,0,5000], ac_watts:[1000,0,10000], price:[2000,0,20000], session_hours:[8,1,16]
+});
+const ADMIN_NAME = 'Quản trị viên';
+const HISTORY_METRICS = Object.freeze({temperature:'temperature',humidity:'humidity',light_pct:'light_pct',co2_ppm:'co2_ppm',noise_db:'noise_db',smoke_pct:'smoke_pct'});
+const READING_EVERY_MS = 60000, READING_KEEP_MS = 35 * 86400e3;
+async function readSettings(env) {
+  const row = await env.DB.prepare('SELECT json FROM settings WHERE id=1').first();
+  let saved = {};
+  try { saved = JSON.parse(row?.json || '{}'); } catch {}
+  const out = {};
+  for (const [k,[d,lo,hi]] of Object.entries(SETTINGS)) out[k] = num(saved[k], lo, hi) ?? d;
+  return out;
+}
+function fireLevel(r, cfg) {
+  const reasons = [];
+  if (r.smoke_pct != null && r.smoke_pct >= cfg.smoke_threshold) reasons.push('Khói/gas vượt ngưỡng');
+  if (r.flame === 1) reasons.push('Cảm biến lửa phát hiện lửa');
+  if (r.temp_rise != null && r.temp_rise >= cfg.temp_rise) reasons.push('Nhiệt độ tăng nhanh');
+  // Chống báo động giả: 2 dấu hiệu mới là cháy, 1 dấu hiệu là cảnh báo sớm.
+  return { level: reasons.length >= 2 ? 2 : reasons.length, reasons };
+}
+async function logAction(env, action, commandId = null, result = null, actor = ADMIN_NAME) {
+  await env.DB.prepare('INSERT INTO action_log(ts,actor,action,command_id,result) VALUES(?,?,?,?,?)').bind(now(), actor, String(action).slice(0,200), commandId, result).run();
+}
+const TARGET_TEXT = {master:'Hệ thống', light:'Đèn D3', light_mode:'Chế độ đèn', fan_mode:'Chế độ quạt', fan:'Quạt D7', ac_mode:'Chế độ máy lạnh', ac:'Máy lạnh', door:'Cửa D13', lcd:'Màn hình LCD'};
+function commandText(target, value) {
+  if (target === 'master') return `${TARGET_TEXT.master}: ${value ? 'Bật' : 'Tắt'}`;
+  if (target === 'light') return `${TARGET_TEXT.light}: ${value ? 'Bật' : 'Tắt'}`;
+  if (target === 'ac') return `${TARGET_TEXT.ac}: ${value ? 'Bật' : 'Tắt'}`;
+  if (target === 'door') return `${TARGET_TEXT.door}: ${value ? 'Mở 5 giây' : 'Đóng'}`;
+  if (target === 'fan') return `${TARGET_TEXT.fan}: ${value}%`;
+  if (target === 'lcd') return `${TARGET_TEXT.lcd}: “${value}”`;
+  return `${TARGET_TEXT[target] || target}: ${value === 'auto' ? 'Tự động' : 'Thủ công'}`;
+}
+
+const MAX_JSON_BYTES = 12000;
+const headers = { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' };
+
+function respond(obj, status = 200, extra = {}) {
+  return new Response(JSON.stringify(obj), { status, headers: { ...headers, ...extra } });
+}
+function error(status, message) { return respond({ ok: false, error: message }, status); }
+function now() { return Date.now(); }
+function today(ms = now()) { return new Date(ms + 7 * 3600e3).toISOString().slice(0, 10); }
+function bool(x) { return Boolean(x) ? 1 : 0; }
+function num(x, min, max) { return typeof x === 'number' && Number.isFinite(x) && x >= min && x <= max ? x : null; }
+function sameOrigin(request) {
+  const o = request.headers.get('origin');
+  return o != null && o === new URL(request.url).origin;
+}
+async function parseBody(request) {
+  if (!(request.headers.get('content-type') || '').toLowerCase().startsWith('application/json')) throw new Error('JSON_REQUIRED');
+  const len = Number(request.headers.get('content-length') || '0');
+  if (len > MAX_JSON_BYTES) throw new Error('BODY_TOO_LARGE');
+  const raw = await request.text();
+  if (raw.length > MAX_JSON_BYTES) throw new Error('BODY_TOO_LARGE');
+  const body = JSON.parse(raw);
+  if (!body || typeof body !== 'object' || Array.isArray(body)) throw new Error('INVALID_OBJECT');
+  return body;
+}
+async function sha(text) {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+  return [...new Uint8Array(digest)].map(x => x.toString(16).padStart(2, '0')).join('');
+}
+async function matches(a, b) {
+  if (!a || !b) return false;
+  // Compare fixed-size digest, avoiding an early exit on differing input length.
+  const [aa, bb] = await Promise.all([sha(String(a)), sha(String(b))]);
+  let diff = 0; for (let i = 0; i < aa.length; i++) diff |= aa.charCodeAt(i) ^ bb.charCodeAt(i);
+  return diff === 0;
+}
+function cookie(request) {
+  const source = request.headers.get('cookie') || '';
+  const result = /(?:^|;\s*)lhtm_session=([0-9a-f]{64})(?:;|$)/.exec(source);
+  return result ? result[1] : null;
+}
+async function authorized(request, env) {
+  const token = cookie(request);
+  if (!token) return false;
+  const record = await env.DB.prepare('SELECT expires_at FROM sessions WHERE token_hash = ?').bind(await sha(token)).first();
+  return Boolean(record && record.expires_at > now());
+}
+function requireEnv(env) { return env && env.DB && env.ASSETS && env.ADMIN_PASSWORD && env.DEVICE_TOKEN; }
+async function readTelemetry(env) {
+  return env.DB.prepare('SELECT * FROM telemetry WHERE device_id = ?').bind(DEVICE_ID).first();
+}
+function publicTelemetry(t) {
+  const online = Boolean(t && now() - t.received_at < DEVICE_ONLINE_MS);
+  // Old values never masquerade as live readings.
+  return {
+    online, updated_at: t?.received_at || null,
+    temperature: online ? t.temperature : null,
+    humidity: online ? t.humidity : null,
+    light_pct: online ? t.light_pct : null,
+    // V6: cảm biến bổ sung; null = chưa lắp hoặc thiết bị ngoại tuyến
+    co2_ppm: online ? t.co2_ppm ?? null : null,
+    noise_db: online ? t.noise_db ?? null : null,
+    smoke_pct: online ? t.smoke_pct ?? null : null,
+    flame: online && t.flame != null ? !!t.flame : null,
+    temp_rise: online ? t.temp_rise ?? null : null,
+    alarm_level: online ? t.alarm_level || 0 : 0,
+    alarm_reasons: online && t.alarm_level ? String(t.alarm_reasons || '') : '',
+    // V6: máy lạnh (null = firmware chưa hỗ trợ / ngoại tuyến)
+    ac_mode: online ? t.ac_mode ?? null : null,
+    ac_on: online && t.ac_mode ? !!t.ac_on : null,
+    ac_wired: online && t.ac_mode ? !!t.ac_wired : null
+  };
+}
+async function login(request, env) {
+  if (!sameOrigin(request)) return error(403, 'Nguồn gửi không hợp lệ');
+  const body = await parseBody(request);
+  if (typeof body.password !== 'string' || body.password.length > 512 || !body.password.length) return error(400, 'Mật khẩu không hợp lệ');
+  const ip = request.headers.get('cf-connecting-ip') || 'unknown';
+  const key = await sha(`${env.ADMIN_PASSWORD}:lhtm:rate:${ip}`);
+  const t = now();
+  let attempt = await env.DB.prepare('SELECT count, window_start FROM login_attempts WHERE client_key=?').bind(key).first();
+  if (!attempt || t - attempt.window_start > 15 * 60 * 1000) attempt = { count: 0, window_start: t };
+  if (attempt.count >= 8) return error(429, 'Thử lại sau 15 phút');
+  const ok = await matches(body.password, env.ADMIN_PASSWORD);
+  if (!ok) {
+    await env.DB.prepare('INSERT INTO login_attempts (client_key,count,window_start) VALUES (?,?,?) ON CONFLICT(client_key) DO UPDATE SET count=excluded.count,window_start=excluded.window_start').bind(key, attempt.count + 1, attempt.window_start).run();
+    return error(401, 'Mật khẩu không đúng');
+  }
+  await env.DB.prepare('DELETE FROM login_attempts WHERE client_key=?').bind(key).run();
+  const bytes = crypto.getRandomValues(new Uint8Array(32));
+  const token = [...bytes].map(x => x.toString(16).padStart(2, '0')).join('');
+  await env.DB.prepare('INSERT INTO sessions (token_hash,created_at,expires_at) VALUES (?,?,?)').bind(await sha(token), t, t + SESSION_SECONDS * 1000).run();
+  return respond({ ok: true }, 200, { 'set-cookie': `lhtm_session=${token}; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=${SESSION_SECONDS}` });
+}
+async function logout(request, env) {
+  if (!sameOrigin(request)) return error(403, 'Nguồn gửi không hợp lệ');
+  const token = cookie(request);
+  if (token) await env.DB.prepare('DELETE FROM sessions WHERE token_hash=?').bind(await sha(token)).run();
+  return respond({ ok: true }, 200, { 'set-cookie': 'lhtm_session=; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=0' });
+}
+function validateCommand(target, value) {
+  if (target === 'master' || target === 'light' || target === 'door' || target === 'ac') return typeof value === 'boolean' ? value : null;
+  if (target === 'light_mode' || target === 'fan_mode' || target === 'ac_mode') return ['auto','manual'].includes(value) ? value : null;
+  if (target === 'fan') return Number.isInteger(value) && value >= 0 && value <= 100 ? value : null;
+  // V6: dòng chữ cho LCD 1602 (ASCII không dấu, tối đa 32 ký tự = 2 dòng)
+  if (target === 'lcd') return typeof value === 'string' && /^[ -~]{1,32}$/.test(value) ? value : null;
+  return null;
+}
+async function command(request, env) {
+  if (!sameOrigin(request)) return error(403, 'Nguồn gửi không hợp lệ');
+  const body = await parseBody(request);
+  if (typeof body.target !== 'string') return error(400, 'Thiếu thiết bị');
+  const value = validateCommand(body.target, body.value);
+  if (value === null) return error(400, 'Lệnh không hợp lệ');
+  const id = crypto.randomUUID();
+  const t = now();
+  const ttl = body.target === 'door' ? 10000 : 60000;
+  await env.DB.prepare('INSERT INTO commands (id,device_id,target,value,created_at,expires_at) VALUES (?,?,?,?,?,?)').bind(id, DEVICE_ID, body.target, JSON.stringify(value), t, t + ttl).run();
+  await logAction(env, commandText(body.target, value), id, null);
+  return respond({ ok: true, id, status: 'queued' }, 202);
+}
+async function status(env) {
+  const t = await readTelemetry(env);
+  const count = await env.DB.prepare('SELECT count(*) AS n FROM commands WHERE device_id=? AND ack_at IS NULL AND expires_at>?').bind(DEVICE_ID, now()).first();
+  return respond({ ok: true, device: publicTelemetry(t), controls: t ? {
+    system_active: !!t.system_active, light_mode: t.light_mode, light_on: !!t.light_on,
+    fan_mode: t.fan_mode, fan_pct: t.fan_pct, door_open: !!t.door_open,
+    ac_mode: t.ac_mode ?? null, ac_on: !!t.ac_on, ac_wired: !!t.ac_wired,
+    trash_open: !!t.trash_open, lcd_text: t.lcd_text ?? null, wifi_rssi: t.wifi_rssi ?? null,
+    camera_receiving: !!t.camera_receiving, attendance_session_id: t.attendance_session_id ?? null
+  } : null, pending: count?.n || 0 });
+}
+async function openSession(env) {
+  return env.DB.prepare('SELECT * FROM attendance_sessions WHERE ended_at IS NULL').first();
+}
+async function changeSession(request,env) {
+  if (!sameOrigin(request)) return error(403,'Nguồn gửi không hợp lệ');
+  const b=await parseBody(request);
+  if (!validSession(b.session_id) || !['start','stop'].includes(b.action)) return error(400,'Phiên không hợp lệ');
+  if (b.action==='start') {
+    const t=now();
+    await env.DB.prepare('INSERT OR IGNORE INTO attendance_sessions(id,class_date,started_at) VALUES(?,?,?)').bind(b.session_id,today(t),t).run();
+    const current=await openSession(env);
+    if (current?.id!==b.session_id) return error(409,'Đã có phiên khác hoặc yêu cầu này đã kết thúc');
+    await logAction(env,'Bắt đầu phiên điểm danh',null,'Đã mở');
+  } else {
+    const r=await env.DB.prepare('UPDATE attendance_sessions SET ended_at=MAX(started_at,?) WHERE id=? AND ended_at IS NULL').bind(now(),b.session_id).run();
+    if (r?.meta?.changes ?? r?.changes) await logAction(env,'Kết thúc phiên điểm danh',null,'Đã đóng');
+  }
+  return respond({ok:true,active:await openSession(env)});
+}
+function validDate(s) { return typeof s==='string' && /^20\d\d-\d\d-\d\d$/.test(s) && !Number.isNaN(Date.parse(s)) && new Date(s).toISOString().slice(0,10)===s; }
+async function attendance(env,url) {
+  const dateParam=url.searchParams.get('date'), sid=url.searchParams.get('session_id');
+  const date=validDate(dateParam)?dateParam:today();
+  const active=await openSession(env);
+  let selected=null;
+  const legacy=url.searchParams.get('legacy')==='1';
+  if (sid!==null) {
+    if(!validSession(sid))return error(400,'Phiên không hợp lệ');
+    selected=await env.DB.prepare('SELECT * FROM attendance_sessions WHERE id=?').bind(sid).first();
+    if(!selected)return error(404,'Không tìm thấy phiên');
+  } else if(!legacy) {
+    selected=(date===today() && active) || await env.DB.prepare('SELECT * FROM attendance_sessions WHERE class_date=? ORDER BY started_at DESC,id DESC LIMIT 1').bind(date).first();
+  }
+  let rows=[], scans=[];
+  if(selected){
+    rows=(await env.DB.prepare('SELECT student_id,first_seen,source FROM attendance_presence WHERE session_id=?').bind(selected.id).all()).results||[];
+    scans=(await env.DB.prepare('SELECT student_id,source,received_at AS scanned_at,eligible FROM attendance_events WHERE session_id=? AND eligible=1 ORDER BY received_at DESC LIMIT 100').bind(selected.id).all()).results||[];
+  }else if(legacy || date!==today()){
+    const old=(await env.DB.prepare('SELECT uid,first_seen FROM attendance WHERE class_date=?').bind(date).all()).results||[];
+    rows=old.map(r=>({student_id:RFID_IDS.get(r.uid),first_seen:r.first_seen,source:'rfid'}));
+    scans=(await env.DB.prepare('SELECT uid,scanned_at,recognized FROM scans WHERE class_date=? ORDER BY scanned_at DESC LIMIT 100').bind(date).all()).results||[];
+    scans=scans.map(r=>({...r,source:'rfid',student_id:RFID_IDS.get(r.uid)||null,eligible:r.recognized}));
+  }
+  const seen=new Map(rows.map(r=>[r.student_id,r]));
+  const students=CLASS.map(([id,name,uid])=>({id,name,uid,present:seen.has(id),first_seen:seen.get(id)?.first_seen??null,source:seen.get(id)?.source??null}));
+  const present=students.filter(s=>s.present).length;
+  const telemetry=await readTelemetry(env), online=publicTelemetry(telemetry).online;
+  const device_ready=!!(active&&online&&telemetry.attendance_session_id===active.id);
+  return respond({ok:true,date:selected?.class_date||date,total:students.length,present,absent:students.length-present,students,scans,session:selected,active,device_ready,camera_receiving:!!(online&&telemetry.camera_receiving),legacy:!selected&&(legacy||date!==today())});
+}
+async function history(env) {
+  const sessions=(await env.DB.prepare('SELECT s.id,s.class_date,s.started_at,s.ended_at,COUNT(p.student_id) AS present FROM attendance_sessions s LEFT JOIN attendance_presence p ON p.session_id=s.id GROUP BY s.id ORDER BY s.started_at DESC LIMIT 50').all()).results||[];
+  const days=(await env.DB.prepare('SELECT class_date,COUNT(*) AS present FROM attendance WHERE uid IN (?,?) GROUP BY class_date ORDER BY class_date DESC LIMIT 30').bind('EB:B2:4B:05','3D:AB:2A:06').all()).results||[];
+  return respond({ok:true,sessions,days});
+}
+/* ===================== V6: chức năng mới ===================== */
+async function openDrill(env){return env.DB.prepare('SELECT * FROM evac_drills WHERE ended_at IS NULL').first();}
+async function publicHistory(env,url){
+  const metric=HISTORY_METRICS[url.searchParams.get('metric')];
+  if(!metric)return error(400,'Chỉ số không hợp lệ');
+  const hours=Math.min(720,Math.max(1,Number(url.searchParams.get('hours'))||24));
+  const bucket=hours<=24?300000:hours<=168?1800000:7200000;
+  const rows=(await env.DB.prepare(`SELECT (ts/${bucket})*${bucket} AS t, AVG(${metric}) AS v FROM readings WHERE ts>? AND ${metric} IS NOT NULL GROUP BY ts/${bucket} ORDER BY t`).bind(now()-hours*3600e3).all()).results||[];
+  return respond({ok:true,metric,hours,points:rows.map(r=>({t:r.t,v:Math.round(r.v*10)/10}))});
+}
+async function publicEnergy(env,url){
+  const days=Math.min(60,Math.max(1,Number(url.searchParams.get('days'))||7));
+  const from=today(now()-(days-1)*86400e3);
+  const rows=(await env.DB.prepare('SELECT class_date,device,seconds FROM device_time WHERE class_date>=?').bind(from).all()).results||[];
+  const out=[];
+  for(let i=days-1;i>=0;i--){const d=today(now()-i*86400e3);const o={date:d,online:0,light:0,fan:0,ac:0};rows.filter(r=>r.class_date===d).forEach(r=>{o[r.device]=Math.round(r.seconds)});out.push(o);}
+  return respond({ok:true,days:out,settings:await readSettings(env)});
+}
+async function saveSettings(request,env){
+  if(!sameOrigin(request))return error(403,'Nguồn gửi không hợp lệ');
+  const b=await parseBody(request), cur=await readSettings(env), next={...cur}, bad=[];
+  for(const [k,[,lo,hi]] of Object.entries(SETTINGS)){if(b[k]===undefined)continue;const v=num(typeof b[k]==='string'?Number(b[k]):b[k],lo,hi);if(v===null)bad.push(k);else next[k]=v;}
+  if(bad.length)return error(400,'Giá trị ngoài giới hạn: '+bad.join(', '));
+  if(next.noise_yellow>=next.noise_red||next.temp_good_min>=next.temp_good_max)return error(400,'Ngưỡng dưới phải nhỏ hơn ngưỡng trên');
+  if(next.ac_temp_threshold<=next.fan_temp_threshold)return error(400,'Ngưỡng bật máy lạnh phải cao hơn ngưỡng bật quạt');
+  await env.DB.prepare('UPDATE settings SET json=?,updated_at=? WHERE id=1').bind(JSON.stringify(next),now()).run();
+  const changed=Object.keys(next).filter(k=>next[k]!==cur[k]);
+  if(changed.length)await logAction(env,'Lưu cài đặt: '+changed.map(k=>`${k} ${cur[k]} → ${next[k]}`).join(', ').slice(0,180),null,changed.some(k=>k==='light_threshold'||k==='fan_temp_threshold'||k==='ac_temp_threshold')?'Đã lưu, YOLO UNO nhận ở lần đồng bộ kế tiếp':'Đã lưu');
+  return respond({ok:true,settings:next});
+}
+async function adminLog(env){
+  const logs=(await env.DB.prepare(`SELECT l.id,l.ts,l.actor,l.action,CASE WHEN l.result IS NULL AND c.expires_at<? THEN 'Hết hạn: thiết bị không xác nhận' ELSE COALESCE(l.result,'Đang chờ thiết bị') END AS result FROM action_log l LEFT JOIN commands c ON c.id=l.command_id ORDER BY l.id DESC LIMIT 200`).bind(now()).all()).results||[];
+  const alarms=(await env.DB.prepare('SELECT ts,level,reasons FROM alarms ORDER BY id DESC LIMIT 50').all()).results||[];
+  return respond({ok:true,logs,alarms});
+}
+
+/* ---------- V6: Trợ lý AI (chat) ----------
+   Chỉ dùng dữ liệu CÔNG KHAI (số đo, ngưỡng, học liệu). Không gửi tên học sinh, UID thẻ hay dữ liệu quản trị cho AI.
+   Có binding Workers AI (env.AI) thì dùng mô hình ngôn ngữ; không có thì trả lời theo luật cố định. */
+const CHAT_MODEL = '@cf/meta/llama-3.1-8b-instruct';
+const chatFmt = (v, d = 0) => v == null ? null : Number(v).toFixed(d);
+function chatContext(t, cfg, mats, lang) {
+  const en = lang === 'en', L = [];
+  L.push(en ? `Device YOLO UNO: ${t.online ? 'online' : 'OFFLINE (no live readings)'}` : `Thiết bị YOLO UNO: ${t.online ? 'trực tuyến' : 'NGOẠI TUYẾN (không có số đo trực tiếp)'}`);
+  if (t.online) {
+    if (t.temperature != null) L.push(`${en ? 'Temperature' : 'Nhiệt độ'}: ${chatFmt(t.temperature, 1)} °C`);
+    if (t.humidity != null) L.push(`${en ? 'Humidity' : 'Độ ẩm'}: ${chatFmt(t.humidity)} %`);
+    if (t.light_pct != null) L.push(`${en ? 'Light' : 'Ánh sáng'}: ${chatFmt(t.light_pct)} %`);
+    L.push(`CO2: ${t.co2_ppm != null ? chatFmt(t.co2_ppm) + ' ppm' : (en ? 'sensor not installed' : 'chưa lắp cảm biến')}`);
+    L.push(`${en ? 'Noise' : 'Tiếng ồn'}: ${t.noise_db != null ? chatFmt(t.noise_db) + ' dB' : (en ? 'sensor not installed' : 'chưa lắp cảm biến')}`);
+    if (t.ac_mode) L.push(`${en ? 'Air conditioner' : 'Máy lạnh'}: ${!t.ac_wired ? (en ? 'not wired yet' : 'chưa nối dây') : t.ac_on ? (en ? 'on' : 'đang bật') : (en ? 'off' : 'tắt')}`);
+    L.push(`${en ? 'Fire alarm level' : 'Mức báo cháy'}: ${t.alarm_level === 2 ? (en ? 'FIRE' : 'CHÁY') : t.alarm_level === 1 ? (en ? 'early warning' : 'cảnh báo sớm') : (en ? 'normal' : 'bình thường')}`);
+  }
+  L.push(`${en ? 'Thresholds' : 'Ngưỡng'}: ${en ? 'light on below' : 'đèn bật khi ánh sáng dưới'} ${cfg.light_threshold}%, ${en ? 'fan on above' : 'quạt bật khi trên'} ${cfg.fan_temp_threshold} °C, ${en ? 'air conditioner on from' : 'máy lạnh bật từ'} ${cfg.ac_temp_threshold} °C (${en ? 'fan off while AC runs' : 'máy lạnh chạy thì tắt quạt'}), CO2 ${cfg.co2_warn} ppm, ${en ? 'noise yellow/red' : 'ồn vàng/đỏ'} ${cfg.noise_yellow}/${cfg.noise_red} dB, ${en ? 'comfortable' : 'nhiệt độ dễ chịu'} ${cfg.temp_good_min}–${cfg.temp_good_max} °C`);
+  if (mats.length) L.push((en ? 'Latest materials: ' : 'Học liệu mới: ') + mats.map(m => `${m.title}${m.subject ? ' (' + m.subject + ')' : ''}${m.due_date ? (en ? ', due ' : ', hạn ') + m.due_date : ''}`).join('; '));
+  return L.join('\n');
+}
+function chatRules(q, t, cfg, mats, lang) {
+  const en = lang === 'en', s = String(q).toLowerCase();
+  const f = (v, d = 0) => { const x = chatFmt(v, d); return en || x == null ? x : x.replace('.', ','); };
+  const has = (...k) => k.some(x => s.includes(x));
+  if (!t.online) return en ? 'YOLO UNO is offline right now, so I have no live readings. Please check the board’s power and Wi-Fi.' : 'Hiện YOLO UNO đang ngoại tuyến nên mình chưa có số đo trực tiếp. Bạn kiểm tra nguồn điện và Wi-Fi của mạch nhé.';
+  const temp = t.temperature, hum = t.humidity, light = t.light_pct;
+  if (has('cháy', 'chay', 'fire', 'khói', 'smoke', 'an toàn', 'safe')) return t.alarm_level === 2 ? (en ? 'FIRE ALARM: leave by the main door now and scan your card at the assembly point.' : 'ĐANG BÁO CHÁY: ra ngoài theo cửa chính ngay và quẹt thẻ ở điểm tập trung.') : t.alarm_level === 1 ? (en ? 'Early warning: one fire sign detected. The teacher should check the room.' : 'Cảnh báo sớm: có 1 dấu hiệu bất thường. Giáo viên nên kiểm tra phòng.') : (en ? 'No fire warning right now. MQ-2 and the flame sensor are still proposed; only the rapid temperature rise check is active.' : 'Hiện không có cảnh báo cháy. MQ-2 và cảm biến lửa vẫn là phần đề xuất; hiện chỉ có kiểm tra nhiệt độ tăng nhanh.');
+  if (has('học liệu', 'bài tập', 'tài liệu', 'material', 'homework')) return mats.length ? (en ? 'Latest materials: ' : 'Học liệu mới nhất: ') + mats.map(m => m.title + (m.due_date ? (en ? ' (due ' : ' (hạn ') + m.due_date + ')' : '')).join('; ') + '.' : (en ? 'No materials have been posted yet.' : 'Chưa có học liệu nào được đăng.');
+  if (has('nóng', 'nhiệt', 'temp', 'hot', 'lạnh', 'cold', 'quạt', 'fan', 'điều hòa', 'air con', ' ac')) {
+    if (temp == null) return en ? 'No temperature reading yet.' : 'Chưa có số đo nhiệt độ.';
+    const acT = cfg.ac_temp_threshold, fanT = cfg.fan_temp_threshold;
+    const tier = temp >= acT ? 'ac' : temp > fanT ? 'fan' : temp < cfg.temp_good_min ? 'cool' : 'ok';
+    const wire = t.ac_mode && !t.ac_wired ? (en ? ' (The AC output is not wired on the model yet.)' : ' (Máy lạnh trên mô hình chưa được nối dây.)') : '';
+    if (en) return `It is ${f(temp, 1)} °C. ` + (tier === 'ac' ? `That is at or above ${acT} °C, so in auto mode the air conditioner turns on and the fan turns off.${wire}` : tier === 'fan' ? `That is above ${fanT} °C but below ${acT} °C, so in auto mode only the fan runs.` : tier === 'cool' ? 'It is a bit cool; neither the fan nor the AC is needed.' : 'That is comfortable.');
+    return `Lớp đang ${f(temp, 1)} °C. ` + (tier === 'ac' ? `Từ ${acT} °C trở lên nên ở chế độ tự động máy lạnh bật, quạt tắt.${wire}` : tier === 'fan' ? `Cao hơn ngưỡng quạt ${fanT} °C nhưng chưa tới ${acT} °C nên chỉ bật quạt.` : tier === 'cool' ? 'Hơi mát, chưa cần quạt hay máy lạnh.' : 'Nhiệt độ đang dễ chịu.');
+  }
+  if (has('sáng', 'tối', 'đèn', 'light', 'dark', 'lamp')) {
+    if (light == null) return en ? 'No light reading yet.' : 'Chưa có số đo ánh sáng.';
+    const dark = light < cfg.light_threshold;
+    return en ? `Light is ${f(light)} %. ${dark ? `Below ${cfg.light_threshold} %, so the light turns on in auto mode.` : 'Bright enough; the light can stay off.'}` : `Ánh sáng đang ${f(light)} %. ${dark ? `Dưới ngưỡng ${cfg.light_threshold} % nên ở chế độ tự động đèn sẽ bật.` : 'Đủ sáng, có thể tắt đèn để tiết kiệm điện.'}`;
+  }
+  if (has('ẩm', 'humid')) return hum == null ? (en ? 'No humidity reading yet.' : 'Chưa có số đo độ ẩm.') : en ? `Humidity is ${f(hum)} %. ${hum > 80 ? 'Quite humid; opening windows or running the fan helps.' : 'That is fine.'}` : `Độ ẩm đang ${f(hum)} %. ${hum > 80 ? 'Khá ẩm, nên mở cửa sổ hoặc bật quạt cho thoáng.' : 'Mức này ổn.'}`;
+  if (has('co2', 'ngột', 'stuffy', 'ồn', 'noise')) {
+    const c = t.co2_ppm, n = t.noise_db;
+    if (c == null && n == null) return en ? 'CO2 and noise sensors are not installed yet, so I can’t measure them.' : 'Cảm biến CO2 và tiếng ồn chưa lắp nên mình chưa đo được.';
+    const a = [];
+    if (c != null) a.push(en ? `CO2 is ${f(c)} ppm${c >= cfg.co2_warn ? ' – open the windows' : ' – fine'}` : `CO2 đang ${f(c)} ppm${c >= cfg.co2_warn ? ', nên mở cửa sổ' : ', ổn'}`);
+    if (n != null) a.push(en ? `noise is ${f(n)} dB${n >= cfg.noise_red ? ' – too loud' : n >= cfg.noise_yellow ? ' – a bit loud' : ' – quiet'}` : `tiếng ồn ${f(n)} dB${n >= cfg.noise_red ? ', quá ồn' : n >= cfg.noise_yellow ? ', hơi ồn' : ', yên tĩnh'}`);
+    return a.join('; ') + '.';
+  }
+  const parts = [temp != null && (en ? `${f(temp, 1)} °C` : `${f(temp, 1)} °C`), hum != null && `${f(hum)} %${en ? ' humidity' : ' độ ẩm'}`, light != null && `${f(light)} %${en ? ' light' : ' ánh sáng'}`].filter(Boolean).join(', ');
+  return en ? `Right now the classroom is ${parts}. Ask me about temperature, light, fire safety or materials.` : `Lớp học lúc này: ${parts}. Bạn có thể hỏi mình về nhiệt độ, ánh sáng, an toàn cháy nổ hoặc học liệu.`;
+}
+async function publicChat(request, env) {
+  if (!sameOrigin(request)) return error(403, 'Nguồn gửi không hợp lệ');
+  const b = await parseBody(request);
+  const q = String(b.message || '').trim().slice(0, 500);
+  const lang = b.lang === 'en' ? 'en' : 'vi';
+  if (!q) return error(400, 'Thiếu câu hỏi');
+  const hist = Array.isArray(b.history) ? b.history.slice(-6).filter(m => m && (m.role === 'user' || m.role === 'assistant')).map(m => ({role: m.role, content: String(m.content || '').slice(0, 500)})) : [];
+  const t = publicTelemetry(await readTelemetry(env)), cfg = await readSettings(env);
+  const mats = ((await env.DB.prepare('SELECT title,subject,due_date FROM materials ORDER BY created_at DESC LIMIT 5').all()).results) || [];
+  if (env.AI && typeof env.AI.run === 'function') {
+    const sys = (lang === 'en'
+      ? 'You are "SCAI Assistant", a friendly helper for a smart classroom science project (Smart Class AI, Ho Thi Ky High School, Ca Mau, Vietnam). Answer in English, in at most 4 short sentences. Use ONLY the live data below for numbers; never invent readings. If the device is offline, say there are no live readings. You cannot control devices; tell admins to use the Room map page. Never reveal or guess student names. For emergencies tell people to follow the teacher and evacuate.'
+      : 'Bạn là "Trợ lý SCAI", trợ lý thân thiện của dự án lớp học thông minh Smart Class AI (THPT Hồ Thị Kỷ, Cà Mau). Trả lời bằng tiếng Việt, tối đa 4 câu ngắn. Chỉ dùng số liệu trực tiếp bên dưới, không bao giờ bịa số đo. Nếu thiết bị ngoại tuyến thì nói là chưa có số đo. Bạn không điều khiển được thiết bị; quản trị viên dùng trang Sơ đồ lớp. Không nêu hay đoán tên học sinh. Khi có sự cố, hướng dẫn nghe theo giáo viên và sơ tán.')
+      + '\n\n' + (lang === 'en' ? 'LIVE DATA:\n' : 'DỮ LIỆU TRỰC TIẾP:\n') + chatContext(t, cfg, mats, lang);
+    try {
+      const r = await env.AI.run(env.AI_MODEL || CHAT_MODEL, {messages: [{role: 'system', content: sys}, ...hist, {role: 'user', content: q}], max_tokens: 300});
+      const reply = String(r?.response ?? r?.choices?.[0]?.message?.content ?? '').trim();
+      if (reply) return respond({ok: true, reply: reply.slice(0, 1500), source: 'ai'});
+    } catch (e) { /* rơi về trả lời theo luật */ }
+  }
+  return respond({ok: true, reply: chatRules(q, t, cfg, mats, lang), source: 'rules'});
+}
+async function publicMaterials(env){
+  const rows=(await env.DB.prepare('SELECT id,created_at,title,subject,kind,url,body,due_date FROM materials ORDER BY created_at DESC LIMIT 100').all()).results||[];
+  return respond({ok:true,materials:rows});
+}
+async function saveMaterial(request,env){
+  if(!sameOrigin(request))return error(403,'Nguồn gửi không hợp lệ');
+  const b=await parseBody(request);
+  if(b.action==='delete'){const id=Number(b.id);if(!Number.isInteger(id))return error(400,'Thiếu mã học liệu');await env.DB.prepare('DELETE FROM materials WHERE id=?').bind(id).run();await logAction(env,'Xóa học liệu #'+id,null,'Đã xóa');return respond({ok:true});}
+  const title=typeof b.title==='string'?b.title.trim().slice(0,120):'';
+  if(!title)return error(400,'Thiếu tiêu đề');
+  const kind=b.kind==='text'?'text':'link';
+  let url='';
+  if(typeof b.url==='string'&&b.url.trim()){try{const u=new URL(b.url.trim());if(!['http:','https:'].includes(u.protocol)||u.username||u.password)throw 0;url=u.href;}catch{return error(400,'Đường link phải là http(s) và không chứa mật khẩu');}}
+  if(kind==='link'&&!url)return error(400,'Học liệu dạng link cần đường link');
+  const due=typeof b.due_date==='string'&&validDate(b.due_date)?b.due_date:null;
+  await env.DB.prepare('INSERT INTO materials(created_at,title,subject,kind,url,body,due_date) VALUES(?,?,?,?,?,?,?)').bind(now(),title,typeof b.subject==='string'?b.subject.trim().slice(0,40):'',kind,url,typeof b.body==='string'?b.body.slice(0,4000):'',due).run();
+  await logAction(env,'Gửi học liệu: '+title,null,'Đã đăng cho lớp');
+  return respond({ok:true});
+}
+async function evacStatus(env){
+  const drill=await openDrill(env)||await env.DB.prepare('SELECT * FROM evac_drills ORDER BY started_at DESC LIMIT 1').first();
+  if(!drill)return respond({ok:true,drill:null,students:CLASS.map(([id,name])=>({id,name}))});
+  const safe=(await env.DB.prepare('SELECT student_id,ts,source FROM evac_safe WHERE drill_id=?').bind(drill.id).all()).results||[];
+  return respond({ok:true,drill:{id:drill.id,started_at:drill.started_at,ended_at:drill.ended_at,active:!drill.ended_at,expected:JSON.parse(drill.expected_json)},safe,students:CLASS.map(([id,name,uid])=>({id,name,rfid:!!uid}))});
+}
+async function evacChange(request,env){
+  if(!sameOrigin(request))return error(403,'Nguồn gửi không hợp lệ');
+  const b=await parseBody(request), t=now();
+  if(b.action==='start'){
+    if(await openDrill(env))return error(409,'Đang có một lần sơ tán chưa kết thúc');
+    // Danh sách cần xác nhận: học sinh có mặt trong phiên điểm danh gần nhất hôm nay; nếu chưa có phiên thì cả lớp.
+    const ses=await env.DB.prepare('SELECT id FROM attendance_sessions WHERE class_date=? ORDER BY started_at DESC LIMIT 1').bind(today(t)).first();
+    let expected=ses?((await env.DB.prepare('SELECT student_id FROM attendance_presence WHERE session_id=?').bind(ses.id).all()).results||[]).map(r=>r.student_id):[];
+    const basis=expected.length?'phiên điểm danh hôm nay':'cả lớp (chưa có điểm danh hôm nay)';
+    if(!expected.length)expected=CLASS.map(s=>s[0]);
+    const id=crypto.randomUUID();
+    await env.DB.prepare('INSERT INTO evac_drills(id,started_at,expected_json) VALUES(?,?,?)').bind(id,t,JSON.stringify(expected)).run();
+    await logAction(env,'Bật điểm danh sơ tán',null,`${expected.length} học sinh cần xác nhận (${basis})`);
+  }else if(b.action==='stop'){
+    const d=await openDrill(env);if(!d)return error(409,'Không có lần sơ tán đang mở');
+    await env.DB.prepare('UPDATE evac_drills SET ended_at=? WHERE id=?').bind(t,d.id).run();
+    await logAction(env,'Kết thúc điểm danh sơ tán',null,'Đã kết thúc');
+  }else if(b.action==='mark'){
+    const d=await openDrill(env);if(!d)return error(409,'Không có lần sơ tán đang mở');
+    if(!STUDENT_IDS.has(b.student_id))return error(400,'Học sinh không hợp lệ');
+    await env.DB.prepare('INSERT OR IGNORE INTO evac_safe(drill_id,student_id,ts,source) VALUES(?,?,?,?)').bind(d.id,b.student_id,t,'manual').run();
+  }else return error(400,'Thao tác không hợp lệ');
+  return evacStatus(env);
+}
+
+export async function syncPayload(payload, env) {
+  if (payload.device_id !== DEVICE_ID) return error(400, 'Thiết bị không đúng');
+  const t = now();
+  const r = payload.readings || {};
+  const control = payload.controls || {};
+  const temperature = num(r.temperature, -30, 90);
+  const humidity = num(r.humidity, 0, 100);
+  const light = num(r.light_pct, 0, 100);
+  const lightA1 = num(r.light_a1_pct, 0, 100);
+  const fan = num(control.fan_pct, 0, 100);
+  const rssi = num(r.wifi_rssi, -120, 0);
+  if (!payload.readings || typeof payload.readings!=='object' || Array.isArray(payload.readings)) return error(400,'Thiếu dữ liệu cảm biến');
+  if (!['auto','manual'].includes(control.light_mode) || !['auto','manual'].includes(control.fan_mode)) return error(400, 'Trạng thái thiết bị không hợp lệ');
+  // V6: thông số bổ sung (không bắt buộc, bỏ trống khi chưa lắp cảm biến)
+  const cfg = await readSettings(env);
+  const prev = await readTelemetry(env);
+  const co2 = num(r.co2_ppm, 0, 10000), noise = num(r.noise_db, 0, 150), smoke = num(r.smoke_pct, 0, 100);
+  const flame = typeof r.flame === 'boolean' ? bool(r.flame) : null;
+  // V6: máy lạnh (firmware cũ không gửi → để trống)
+  const acMode = ['auto','manual'].includes(control.ac_mode) ? control.ac_mode : null;
+  const lcdText = typeof payload.lcd_text === 'string' && /^[ -~]{0,32}$/.test(payload.lcd_text) ? payload.lcd_text : null;
+  let tempRise = num(r.temp_rise, -50, 50);
+  if (tempRise === null && temperature !== null) {
+    const ref = await env.DB.prepare('SELECT ts,temperature FROM readings WHERE ts BETWEEN ? AND ? AND temperature IS NOT NULL ORDER BY ts ASC LIMIT 1').bind(t - 300000, t - 50000).first();
+    if (ref) tempRise = Math.round((temperature - ref.temperature) / ((t - ref.ts) / 60000) * 10) / 10;
+  }
+  const fireNow = fireLevel({smoke_pct: smoke, flame, temp_rise: tempRise}, cfg);
+  await env.DB.prepare(`INSERT INTO telemetry (device_id,received_at,temperature,humidity,light_pct,light_a1_pct,system_active,light_mode,light_on,fan_mode,fan_pct,door_open,wifi_rssi)
+     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(device_id) DO UPDATE SET
+     received_at=excluded.received_at,temperature=excluded.temperature,humidity=excluded.humidity,light_pct=excluded.light_pct,
+     light_a1_pct=excluded.light_a1_pct,system_active=excluded.system_active,light_mode=excluded.light_mode,
+     light_on=excluded.light_on,fan_mode=excluded.fan_mode,fan_pct=excluded.fan_pct,door_open=excluded.door_open,wifi_rssi=excluded.wifi_rssi`).bind(
+       DEVICE_ID,t,temperature,humidity,light,lightA1,bool(control.system_active),control.light_mode,bool(control.light_on),control.fan_mode,fan === null ? 0 : fan,bool(control.door_open),rssi).run();
+  await env.DB.prepare('UPDATE telemetry SET co2_ppm=?,noise_db=?,smoke_pct=?,flame=?,trash_open=?,lcd_text=?,temp_rise=?,alarm_level=?,alarm_reasons=?,ac_mode=?,ac_on=?,ac_wired=? WHERE device_id=?').bind(
+       co2,noise,smoke,flame,bool(control.trash_open),lcdText,tempRise,fireNow.level,fireNow.reasons.join(', '),acMode,acMode ? bool(control.ac_on === true) : null,acMode ? bool(control.ac_wired === true) : null,DEVICE_ID).run();
+  // Thống kê điện năng: cộng thời gian theo trạng thái lần gửi trước (bỏ qua khoảng mất kết nối > 2 phút)
+  if (prev && prev.received_at && t - prev.received_at > 0 && t - prev.received_at <= 120000) {
+    const dt = (t - prev.received_at) / 1000, day = today(prev.received_at);
+    const add = async (device, sec) => { if (sec > 0) await env.DB.prepare('INSERT INTO device_time(class_date,device,seconds) VALUES(?,?,?) ON CONFLICT(class_date,device) DO UPDATE SET seconds=seconds+excluded.seconds').bind(day, device, sec).run(); };
+    await add('online', dt);
+    if (prev.light_on) await add('light', dt);
+    if (prev.fan_pct > 0) await add('fan', dt * prev.fan_pct / 100);
+    if (prev.ac_on && prev.ac_wired) await add('ac', dt);
+  }
+  // Lịch sử: mỗi phút một dòng, giữ 35 ngày
+  const lastReading = await env.DB.prepare('SELECT MAX(ts) AS ts FROM readings').first();
+  if (!lastReading?.ts || t - lastReading.ts >= READING_EVERY_MS) {
+    await env.DB.prepare('INSERT OR IGNORE INTO readings(ts,temperature,humidity,light_pct,co2_ppm,noise_db,smoke_pct,flame) VALUES(?,?,?,?,?,?,?,?)').bind(t,temperature,humidity,light,co2,noise,smoke,flame).run();
+    await env.DB.prepare('DELETE FROM readings WHERE ts<?').bind(t - READING_KEEP_MS).run();
+  }
+  if (fireNow.level > 0 && fireNow.level > (prev?.alarm_level || 0)) {
+    await env.DB.prepare('INSERT INTO alarms(ts,level,reasons) VALUES(?,?,?)').bind(t, fireNow.level, fireNow.reasons.join(', ')).run();
+  }
+  const acks = Array.isArray(payload.acks) ? payload.acks.slice(0,16) : [];
+  for (const ack of acks) {
+    if (ack && typeof ack.id === 'string' && /^[a-f0-9-]{36}$/.test(ack.id) && ['ok','failed','rejected'].includes(ack.result)) {
+      await env.DB.prepare('UPDATE commands SET ack_at=?,result=? WHERE id=? AND device_id=? AND ack_at IS NULL').bind(t, ack.result, ack.id, DEVICE_ID).run();
+      await env.DB.prepare('UPDATE action_log SET result=? WHERE command_id=? AND result IS NULL').bind(ack.result === 'ok' ? 'Thiết bị đã xác nhận' : ack.result === 'rejected' ? 'Thiết bị từ chối (hệ thống đang tắt?)' : 'Thiết bị báo lỗi', ack.id).run();
+    }
+  }
+  await env.DB.prepare('UPDATE telemetry SET attendance_session_id=?,camera_receiving=? WHERE device_id=?').bind(validSession(payload.attendance_session_id)?payload.attendance_session_id:null,bool(payload.camera_receiving===true),DEVICE_ID).run();
+  const events=Array.isArray(payload.scans)?payload.scans.slice(0,16):[];
+  const acceptedIds=[];
+  for(const scan of events){
+    if(!scan || typeof scan.event_id!=='string' || !/^[A-Za-z0-9:_-]{6,100}$/.test(scan.event_id))continue;
+    const source=scan.source===undefined?'rfid':scan.source;
+    const sid=validSession(scan.session_id)?scan.session_id:null;
+    let identity='',student=null,confidence=null;
+    if(source==='rfid'){
+      if(typeof scan.uid!=='string'||!/^[A-Fa-f0-9:]{8,24}$/.test(scan.uid))continue;
+      identity=scan.uid.toUpperCase();student=RFID_IDS.get(identity)||null;
+    }else if(source==='ai'){
+      identity=normalizeLabel(scan.label); if(!identity)continue;
+      confidence=num(scan.confidence,0,100);
+      student=STUDENT_IDS.has(identity)&&confidence!==null&&confidence>=AI_CONFIDENCE?identity:null;
+    }else continue;
+    // Idempotency includes event ID across sessions and source; old RFID event IDs
+    // already in the legacy table cannot be replayed as new attendance.
+    const tEvent=now();
+    await env.DB.prepare(`INSERT OR IGNORE INTO attendance_events(event_id,session_id,source,identity,student_id,confidence,received_at,eligible)
+      VALUES(?,?,?,?,?,?,?,CASE WHEN ? IS NOT NULL AND EXISTS(SELECT 1 FROM attendance_sessions WHERE id=? AND ended_at IS NULL)
+      AND NOT EXISTS(SELECT 1 FROM scans WHERE event_id=?) THEN 1 ELSE 0 END)`).bind(scan.event_id,sid,source,identity,student,confidence,tEvent,student,sid,scan.event_id).run();
+    // Keep the old RFID scan log for access auditing, but don't write daily attendance.
+    if(source==='rfid') await env.DB.prepare('INSERT OR IGNORE INTO scans(event_id,uid,scanned_at,class_date,recognized) VALUES(?,?,?,?,?)').bind(scan.event_id,identity,tEvent,today(tEvent),student?1:0).run();
+    // V6: khi đang sơ tán, lượt RFID/AI hợp lệ = học sinh đã ra điểm tập trung an toàn
+    if(student){const drill=await openDrill(env);if(drill&&JSON.parse(drill.expected_json).includes(student))await env.DB.prepare('INSERT OR IGNORE INTO evac_safe(drill_id,student_id,ts,source) VALUES(?,?,?,?)').bind(drill.id,student,tEvent,source).run();}
+    acceptedIds.push(scan.event_id);
+  }
+  const active=await openSession(env);
+  const cmd=await env.DB.prepare('SELECT id,target,value FROM commands WHERE device_id=? AND ack_at IS NULL AND expires_at>? ORDER BY created_at ASC LIMIT 8').bind(DEVICE_ID,now()).all();
+  return respond({ok:true,accepted_scan_ids:acceptedIds,accepted_acks:acks.filter(a=>a&&typeof a.id==='string'&&/^[a-f0-9-]{36}$/.test(a.id)&&['ok','failed','rejected'].includes(a.result)).map(a=>a.id),attendance_session:active?.id||null,commands:(cmd.results||[]).map(c=>({id:c.id,target:c.target,value:JSON.parse(c.value)})),config:{light_threshold:cfg.light_threshold,fan_temp_threshold:cfg.fan_temp_threshold,ac_temp_threshold:cfg.ac_temp_threshold},alarm_level:fireNow.level});
+}
+
+export default {
+  async fetch(request, env, ctx) {
+    const url = new URL(request.url);
+    if (!url.pathname.startsWith('/api/')) return env.ASSETS.fetch(request);
+    if (!requireEnv(env)) return error(503, 'Chưa cấu hình D1 và secrets');
+    try {
+      const method = request.method;
+      if (method === 'GET' && url.pathname === '/api/public/status') {
+        return respond({ ok:true, ...publicTelemetry(await readTelemetry(env)) });
+      }
+      if (method === 'GET' && url.pathname === '/api/public/camera') {
+        let cameraUrl = '';
+        try {
+          const u = new URL(String(env.CAMERA_PUBLIC_URL || ''));
+          if (['http:', 'https:'].includes(u.protocol) && !u.username && !u.password) cameraUrl = u.href;
+        } catch {}
+        return respond({ ok: true, url: cameraUrl, ai_enabled: false });
+      }
+      if (method === 'GET' && url.pathname === '/api/public/settings') return respond({ ok: true, settings: await readSettings(env) });
+      if (method === 'GET' && url.pathname === '/api/public/history') return await publicHistory(env, url);
+      if (method === 'GET' && url.pathname === '/api/public/energy') return await publicEnergy(env, url);
+      if (method === 'GET' && url.pathname === '/api/public/materials') return await publicMaterials(env);
+      if (method === 'POST' && url.pathname === '/api/public/chat') return await publicChat(request, env);
+      if (method === 'POST' && url.pathname === '/api/auth/login') return await login(request, env);
+      if (method === 'GET' && url.pathname === '/api/auth/session') return respond({ ok: true, authenticated: await authorized(request, env) });
+      if (method === 'POST' && url.pathname === '/api/auth/logout') return await logout(request, env);
+      if (url.pathname === '/api/device/sync' && method === 'POST') {
+        if (!await matches(request.headers.get('x-device-key'),env.DEVICE_TOKEN)) return error(401,'Thiết bị chưa xác thực');
+        return await syncPayload(await parseBody(request),env);
+      }
+      if (!await authorized(request, env)) return error(401, 'Cần đăng nhập');
+      if (method === 'GET' && url.pathname === '/api/admin/status') return await status(env);
+      // Private roster; the camera sends labels, not image data.
+      if (method === 'GET' && url.pathname === '/api/admin/camera-roster') {
+        return respond({ ok: true, expected_total: 10, names: CLASS_NAMES, rfid_configured: 2 });
+      }
+      if (method === 'POST' && url.pathname === '/api/admin/attendance-session') return await changeSession(request,env);
+      if (method === 'GET' && url.pathname === '/api/admin/attendance') return await attendance(env, url);
+      if (method === 'GET' && url.pathname === '/api/admin/history') return await history(env);
+      if (method === 'POST' && url.pathname === '/api/admin/settings') return await saveSettings(request, env);
+      if (method === 'GET' && url.pathname === '/api/admin/log') return await adminLog(env);
+      if (method === 'POST' && url.pathname === '/api/admin/materials') return await saveMaterial(request, env);
+      if (method === 'GET' && url.pathname === '/api/admin/evac') return await evacStatus(env);
+      if (method === 'POST' && url.pathname === '/api/admin/evac') return await evacChange(request, env);
+      if (method === 'POST' && url.pathname === '/api/admin/command') {
+        return await command(request,env);
+      }
+      return error(404, 'Không tìm thấy API');
+    } catch (ex) {
+      if (ex instanceof SyntaxError || ex?.message === 'BODY_TOO_LARGE' || ex?.message === 'JSON_REQUIRED' || ex?.message === 'INVALID_OBJECT') return error(400, 'Nội dung yêu cầu không hợp lệ');
+      console.error('LHTM API error:', ex);
+      return error(500, 'Lỗi máy chủ. Kiểm tra nhật ký Worker');
+    }
+  }
+};

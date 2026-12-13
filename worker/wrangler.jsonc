@@ -1,0 +1,24 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "lophocthongminh",
+  "main": "src/index.js",
+  "compatibility_date": "2026-11-19",
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    "run_worker_first": [
+      "/api/*"
+    ]
+  },
+  "ai": {
+    "binding": "AI"
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "lhtm-db",
+      "database_id": "46e38d5a-f3b4-4dae-abe6-eda7e91b5f27",
+      "migrations_dir": "migrations"
+    }
+  ]
+}

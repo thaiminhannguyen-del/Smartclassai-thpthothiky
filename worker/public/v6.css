@@ -1,0 +1,100 @@
+/* SCAI V6 – bổ sung cho styles.css (giữ nguyên thiết kế V5) */
+:root{--v6-ok:#14935a;--v6-warn:#c98500;--v6-bad:#d92d3f}
+/* Thanh điều hướng 11 mục */
+.navigation{overflow-y:auto;min-height:0;gap:6px;scrollbar-width:thin}
+.sidebar{overflow:hidden}
+.nav-item{min-height:46px}
+@media(max-width:760px){
+  .navigation{display:flex;overflow-x:auto;overflow-y:hidden;gap:3px;scroll-snap-type:x proximity}
+  .nav-item{flex:0 0 74px;scroll-snap-align:start;font-size:11.5px}
+}
+/* Băng báo cháy */
+.v6-fire{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:space-between;background:var(--v6-bad);color:#fff;border-radius:18px;padding:14px 18px;margin:0 0 18px;font-size:16px}
+.v6-fire.early{background:#ffb020;color:#1c1300}
+.v6-fire span{flex:1 1 220px}
+/* Tổng quan */
+.v6-health-row{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,2fr);gap:18px;margin:18px 0}
+@media(max-width:1000px){.v6-health-row{grid-template-columns:minmax(0,1fr)}}
+.v6-extra-sensors{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px;margin:0}
+@media(max-width:640px){.v6-extra-sensors{grid-template-columns:minmax(0,1fr)}}
+.v6-tile{display:grid;align-content:start;gap:8px}
+.v6-na p{color:var(--muted);margin:10px 0 0;font-weight:600}
+.v6-health-body{display:flex;flex-wrap:wrap;gap:18px;align-items:center}
+.v6-ring{position:relative;width:128px;height:128px;flex:none}
+.v6-ring b{position:absolute;inset:0;display:grid;place-items:center;font-size:34px;font-weight:800;color:var(--text)}
+.v6-ring small{font-size:13px;color:var(--muted);font-weight:600;margin-left:2px}
+.v6-parts{flex:1 1 200px;display:grid;gap:8px}
+.v6-part{display:grid;grid-template-columns:82px minmax(0,1fr) 56px;gap:8px;align-items:center;font-size:14px}
+.v6-part i{display:block;height:9px;background:var(--line);border-radius:6px;overflow:hidden}
+.v6-part em{display:block;height:100%;border-radius:6px}
+.v6-badge{display:inline-flex;width:max-content;align-items:center;padding:3px 10px;border-radius:99px;font-size:13px;font-weight:700;white-space:nowrap}
+.v6-badge.ok{background:#e3f6ea;color:var(--v6-ok)}.v6-badge.warn{background:#fff3d6;color:#8a5b00}.v6-badge.bad{background:#ffe3e7;color:var(--v6-bad)}.v6-badge.mut{background:var(--primary-light);color:var(--muted)}
+.v6-traffic{display:flex;gap:6px}.v6-traffic i{width:16px;height:16px;border-radius:50%;background:var(--line)}
+.v6-traffic i.g.on{background:#12b050}.v6-traffic i.y.on{background:#f5b800}.v6-traffic i.r.on{background:#e4002b}
+/* Sơ đồ lớp */
+.v6-room{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:18px;align-items:start}
+@media(max-width:1000px){.v6-room{grid-template-columns:minmax(0,1fr)}}
+.v6-room-map{padding:12px}
+#v6-svg{width:100%;height:auto;display:block;background:var(--primary-light);border-radius:16px}
+.v6-pad{padding:8px 6px 0;margin:0}
+.v6-wall{fill:none;stroke:var(--navy);stroke-width:6}.v6-board{fill:var(--navy)}
+.v6-desk{fill:#fff;stroke:#cfd6ea}
+.v6-lbl{font-size:12px;fill:var(--muted);font-family:inherit}.v6-strong{font-size:13px;font-weight:700;fill:var(--text);font-family:inherit}
+.v6-hit{fill:#fff;stroke:var(--navy);stroke-width:2}.v6-ghost{fill:transparent;stroke:transparent}
+.v6-dev{cursor:pointer;outline:none}.v6-dev:hover .v6-hit,.v6-dev:focus-visible .v6-hit{stroke:var(--primary);stroke-width:4}
+.v6-glow{fill:#ffd43b;opacity:0;transition:opacity .3s}.v6-glow.on{opacity:.6}
+.v6-blade path{fill:var(--primary)}.v6-blade{transform-box:fill-box;transform-origin:center}
+.v6-dev.spin .v6-blade{animation:v6spin var(--spd,1s) linear infinite}
+@keyframes v6spin{to{transform:rotate(360deg)}}
+.v6-ink{fill:var(--navy)}.v6-gap{stroke:var(--primary-light);stroke-width:9}.v6-leaf{stroke:var(--primary);stroke-width:6;stroke-linecap:round}
+.v6-lcdbg{fill:#1f5f2a}.v6-lcdtxt{font:12px ui-monospace,Menlo,monospace;fill:#c9ff9e}
+.v6-off{fill:#cfd6ea}.v6-onc{fill:#12b050}.v6-white{fill:#fff;stroke:var(--navy)}
+.v6-tag{fill:#fff;stroke:var(--primary)}
+.v6-side{display:grid;gap:12px}
+.v6-side h3{margin:0}
+.v6-seg{display:flex;flex-wrap:wrap;gap:8px}
+.v6-label{display:grid;gap:6px;font-size:14px;color:var(--muted)}
+.v6-label input,.v6-form input,.v6-form select,.v6-form textarea{font:inherit;font-size:16px;min-height:44px;border:1px solid var(--line);border-radius:12px;padding:8px 12px;background:#fff;color:var(--text);width:100%}
+/* Bảng */
+.v6-table-wrap{overflow-x:auto;padding:6px}
+.v6-table{width:100%;border-collapse:collapse;font-size:15px}
+.v6-table th,.v6-table td{text-align:left;padding:10px;border-bottom:1px solid var(--line);vertical-align:top}
+.v6-table th{font-size:13px;color:var(--muted)}
+@media(max-width:640px){.v6-table thead{display:none}.v6-table tr{display:grid;padding:8px 0;border-bottom:1px solid var(--line)}.v6-table td{border:0;padding:3px 0 3px 7.5em;position:relative}.v6-table td::before{content:attr(data-l);position:absolute;left:0;width:7em;color:var(--muted);font-size:13px}}
+/* Biểu đồ */
+.v6-toolbar{display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between;margin-bottom:14px}
+.v6-chart{width:100%;height:280px;display:block}
+.v6-grid{stroke:var(--line)}.v6-axis{font-size:12px;fill:var(--muted)}.v6-thr{stroke:var(--v6-bad);stroke-dasharray:6 5}.v6-thr-t{fill:var(--v6-bad)}
+.v6-area{fill:var(--primary);opacity:.1}.v6-line{fill:none;stroke:var(--primary);stroke-width:2.5}.v6-dot{fill:var(--primary)}
+.v6-tip{fill:var(--navy)}.v6-tipt{font-size:12px;fill:#fff}
+/* Cảnh báo, điện năng, học liệu, sơ tán */
+.v6-grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,380px),1fr));gap:18px;margin-bottom:18px}
+.v6-signals{list-style:none;padding:0;display:grid;gap:10px}.v6-signals li{display:flex;gap:10px;align-items:center}
+.v6-list{display:grid;gap:8px;font-size:14px}
+.v6-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:14px;margin-top:14px}
+.v6-kpis div{border-top:4px solid var(--primary);padding-top:8px;display:grid;gap:4px}.v6-kpis span{font-size:14px;color:var(--muted)}.v6-kpis b{font-size:26px}
+.v6-good{color:var(--v6-ok)}.v6-badtext{color:var(--v6-bad)}
+.v6-energy-head{margin-bottom:18px}
+.v6-legend{display:flex;flex-wrap:wrap;gap:14px;font-size:14px;margin:6px 0 10px}.v6-legend span{display:flex;gap:6px;align-items:center}.v6-legend i{width:14px;height:14px;border-radius:4px;display:inline-block}
+.v6-hbar{display:grid;grid-template-columns:78px minmax(0,1fr) 54px;gap:10px;align-items:center;font-size:14px;margin:6px 0}
+.v6-hbar div{display:flex;height:18px;background:var(--primary-light);border-radius:6px;overflow:hidden}.v6-hbar i{display:block;height:100%}
+.v6-form-card{margin-bottom:18px}.v6-form-card summary{cursor:pointer;min-height:32px}
+.v6-form{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,210px),1fr));gap:12px;margin-top:12px}
+.v6-form label{display:grid;gap:6px;font-size:14px;color:var(--muted)}.v6-form .full{grid-column:1/-1}
+.v6-mats{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,320px),1fr));gap:18px}
+.v6-mat{display:grid;gap:10px;align-content:start}.v6-mat h3{margin:0}
+.v6-pre{white-space:pre-wrap;margin:0}.v6-url{overflow-wrap:anywhere}
+.v6-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.v6-danger{background:var(--v6-bad)!important;border-color:var(--v6-bad)!important}
+.v6-h{margin:22px 0 10px}
+.v6-miss{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,230px),1fr));gap:10px}
+.v6-miss div{display:grid;gap:8px;background:#ffe3e7;border:2px solid var(--v6-bad);color:#8e1020;border-radius:14px;padding:12px}
+.v6-safe div{background:#e3f6ea;border:1px solid var(--v6-ok);color:#0d6b40}
+.v6-settings h4{margin:18px 0 0}
+/* Sửa lỗi V5: số đo bị định dạng giống đơn vị (chữ nhỏ, màu xám) */
+.sensor-reading span:first-child{font-size:inherit;font-weight:inherit;letter-spacing:inherit;margin-left:0;color:inherit}
+/* Khoảng đệm cho thẻ của các mục V6 */
+.v6-health,.v6-side,.v6-settings,.v6-mat,.v6-form-card,.v6-energy-head,[id^="v6-"] > .card,[id^="v6-"] .v6-grid2 > .card,.v6-evac-start{padding:22px}
+.v6-room-map{padding:12px}
+.v6-table-wrap.card{padding:6px 12px}
+@media(max-width:540px){.v6-health,.v6-side,.v6-settings,.v6-mat,.v6-form-card,[id^="v6-"] > .card{padding:16px}}

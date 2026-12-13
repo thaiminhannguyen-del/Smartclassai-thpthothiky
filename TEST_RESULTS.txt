@@ -1,0 +1,18 @@
+AI attendance queued
+AI attendance queued
+AI attendance queued
+AI attendance queued
+AI attendance queued
+AI attendance queued
+AI attendance queued
+AI attendance queued
+AI attendance queued
+AI attendance queued
+AI attendance queued
+PASS 10085 firmware mock assertions; 10000 repeated camera inputs; real board not tested
+(node:2792) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+PASS 3262 assertions; 10550 event submissions; directed fuzz seed 0x752ed48a; SQLite only, no hardware/cloud.
+
+Browser Playwright: BLOCKED (ERR_BLOCKED_BY_ADMINISTRATOR); no runtime UI verification.
+Physical YOLO UNO, actual AI Camera, and Cloudflare: NOT TESTED.

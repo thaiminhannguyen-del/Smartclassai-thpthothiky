@@ -1,0 +1,19 @@
+{
+  "id": "./",
+  "name": "SMART CLASS AI",
+  "short_name": "SCAI",
+  "description": "Sĩ số, tổng quan và giao diện giám sát an toàn lớp học.",
+  "lang": "vi",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#f4f6fc",
+  "theme_color": "#121a33",
+  "categories": ["education", "productivity"],
+  "icons": [
+    {"src":"./icons/icon-192.png?v=scai-v2","type":"image/png","sizes":"192x192","purpose":"any"},
+    {"src":"./icons/icon-512.png?v=scai-v2","type":"image/png","sizes":"512x512","purpose":"any"},
+    {"src":"./icons/icon-maskable-512.png?v=scai-v2","type":"image/png","sizes":"512x512","purpose":"maskable"}
+  ]
+}
