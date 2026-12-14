@@ -5,7 +5,7 @@ Tài liệu này hướng dẫn nhóm **thu thập dữ liệu, huấn luyện, 
 | | Điểm danh khuôn mặt | Phát hiện bạo lực |
 |---|---|---|
 | Nhãn | 10 học sinh + `nguoi_la` + `khong_co_ai` | `bao_luc`, `binh_thuong` |
-| Chạy ở đâu | Camera AI OhStem V2 (đã có trong firmware) **hoặc** trang Giám sát AI | Trang Giám sát AI (webcam laptop/USB) |
+| Chạy ở đâu | Camera AI OhStem V2 (đã có trong firmware) **hoặc** trang Giám sát AI | Trang Giám sát AI (webcam, điện thoại, camera IP qua OBS) **hoặc** lớp `bao_luc` trên Camera AI OhStem (mục 3.2) |
 | Huấn luyện | Teachable Machine (dễ) hoặc notebook Colab (có báo cáo số liệu) | Notebook Colab (dữ liệu công khai + tự quay) hoặc Teachable Machine |
 | Gửi lên máy chủ | nhãn + độ tin cậy, **không gửi ảnh** | nhãn + độ tin cậy + thời lượng, **không gửi ảnh/video** |
 
@@ -111,6 +111,31 @@ Khi cảnh báo: trang kêu 3 tiếng bíp, hiện khung đỏ, máy chủ ghi v
 4. Đăng nhập trang chính ▸ **Giám sát** ▸ **Mở Giám sát AI** (hoặc vào `/giam-sat.html`).
    * **Điểm danh**: mở phiên ở trang Sĩ số ▸ nhập link mô hình ▸ **Tải mô hình** ▸ **Bật camera + AI**. Mỗi bạn đứng trước camera khoảng 1,5 giây.
    * **Bạo lực**: chọn tab Phát hiện bạo lực ▸ nhập `/models/bao-luc/` ▸ Tải ▸ Bật camera. Để tab mở (có thể thu nhỏ cửa sổ, nhưng đừng đóng tab).
+
+### 3.1 Dùng camera khác (camera IP, điện thoại, webcam USB)
+
+Trang Giám sát AI nhận **bất kỳ camera nào mà máy tính nhìn thấy như một webcam** (chọn ở ô "Camera"):
+
+* **Webcam USB / webcam laptop**: cắm vào là dùng được.
+* **Điện thoại**: cài DroidCam hoặc Iriun (điện thoại + máy tính) để điện thoại thành webcam.
+* **Camera IP** (Imou, Ezviz, TP-Link Tapo, Hikvision…): trình duyệt **không đọc trực tiếp link RTSP**, nên đi qua OBS Studio (miễn phí):
+  1. Bật RTSP trong ứng dụng của camera, lấy link dạng `rtsp://user:matkhau@192.168.1.20:554/stream1` (mỗi hãng một dạng, tìm "RTSP URL + tên hãng"). Máy tính và camera phải cùng mạng Wi-Fi/LAN.
+  2. Mở OBS ▸ Sources ▸ **+** ▸ **Media Source** ▸ bỏ chọn "Local File" ▸ dán link RTSP vào ô Input ▸ OK.
+  3. Bấm **Start Virtual Camera** (góc phải dưới).
+  4. Tải lại trang Giám sát AI ▸ ô Camera chọn **OBS Virtual Camera** ▸ Bật camera + AI.
+
+  Mật khẩu camera chỉ nằm trong OBS trên máy giáo viên, không đưa lên website. Camera IP chỉ truyền hình ảnh; **AI vẫn chạy trên máy tính**, nên máy tính phải bật và để mở tab Giám sát AI.
+
+Nên đặt camera **cao, nhìn bao quát lớp**, giống góc đã quay video huấn luyện. Nếu góc camera khác nhiều so với lúc quay dữ liệu, AI sẽ kém chính xác; khi đó quay thêm video `bao_luc`/`binh_thuong` từ chính camera này rồi huấn luyện lại.
+
+### 3.2 Một Camera AI OhStem làm cả 2 việc
+
+Camera AI OhStem chỉ chạy **một mô hình** mỗi lúc, nhưng một mô hình có thể có nhiều lớp. Huấn luyện **một** mô hình Teachable Machine gồm: 10 lớp học sinh + `nguoi_la` + `khong_co_ai` + **`bao_luc`** (video nhóm diễn xô đẩy, chụp ở góc camera thật). Firmware YOLO UNO:
+
+* lớp học sinh, độ tin cậy ≥ 90%, khi đang mở phiên → điểm danh (như cũ);
+* lớp `bao_luc` ≥ 80%, ít nhất 3 lần trong 2 giây → gửi cảnh báo lên web (hiện banner đỏ, ghi nhật ký), cách nhau ≥ 30 giây, kể cả khi không có phiên điểm danh.
+
+Hạn chế: điểm danh cần mặt **gần** camera, còn bạo lực cần nhìn **rộng** cả lớp, nên một camera đặt một chỗ khó làm tốt cả hai. Cách khuyên dùng: Camera AI OhStem đặt ở cửa để điểm danh; một camera khác (webcam/IP) nhìn bao quát lớp chạy trang Giám sát AI để phát hiện bạo lực.
 
 Cần Internet để tải thư viện TensorFlow.js lần đầu. Máy tính nên có Chrome/Edge bản mới; laptop phổ thông chạy được khoảng 5 khung hình/giây.
 

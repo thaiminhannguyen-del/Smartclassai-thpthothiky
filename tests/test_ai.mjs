@@ -52,6 +52,15 @@ r=await api('/api/admin/safety/ack','POST',{id:aid,verdict:'nham'});ck(r.body.op
 clock+=5000;r=await api('/api/admin/safety/alert','POST',{event_id:'alert-003',label:'bao_luc',confidence:88});ck(!r.body.merged,'sau khi xử lý thì cảnh báo mới được ghi');
 ck((await api('/api/admin/safety/alert','POST',{event_id:'alert-004',label:'bao luc!',confidence:88})).status===400,'chặn nhãn xấu');
 ck(sql.prepare("SELECT COUNT(*) n FROM pragma_table_info('safety_alerts') WHERE name LIKE '%image%' OR name LIKE '%photo%'").get().n===0,'không có cột ảnh');
+// ---- Camera AI OhStem gửi cảnh báo qua YOLO UNO
+await api('/api/admin/safety/ack','POST',{id:sql.prepare('SELECT MAX(id) m FROM safety_alerts').get().m,verdict:'dung'});
+const dev=async extra=>{const r=await worker.fetch(new Request(host+'/api/device/sync',{method:'POST',headers:{'content-type':'application/json','x-device-key':'TEST_ONLY_TOKEN'},body:JSON.stringify({device_id:'lhtm-yolo-uno',readings:{temperature:28,humidity:70,light_pct:50,light_a1_pct:50,wifi_rssi:-60},controls:{system_active:true,light_mode:'auto',light_on:true,fan_mode:'auto',fan_pct:50,door_open:false,trash_open:false},scans:[],acks:[],...extra})}),env);return r.json();};
+r=await dev({safety_alerts:[{event_id:'cam_alert_1',label:'bao_luc',confidence:86,duration_ms:1800},{event_id:'x',label:'bao_luc',confidence:90},{event_id:'cam_alert_2',label:'bao luc!',confidence:90}]});
+ck(r.ok&&r.accepted_alert_ids.length===1&&r.accepted_alert_ids[0]==='cam_alert_1','YOLO UNO gửi cảnh báo, bỏ mục sai');
+ck(sql.prepare("SELECT source FROM safety_alerts WHERE event_id='cam_alert_1'").get().source==='camera','nguồn = camera');
+r=await dev({safety_alerts:[{event_id:'cam_alert_1',label:'bao_luc',confidence:86}]});
+ck(r.accepted_alert_ids[0]==='cam_alert_1'&&sql.prepare("SELECT COUNT(*) n FROM safety_alerts WHERE event_id='cam_alert_1'").get().n===1,'gửi lại không tạo trùng');
+r=await dev({});ck(r.ok&&Array.isArray(r.accepted_alert_ids),'firmware cũ (không có safety_alerts) vẫn chạy');
 // ---- logic trình duyệt
 const P=(a,b)=>[{label:'chi_kien',p:a},{label:'nguoi_la',p:b}];
 let tr=AI.makeAttendanceTracker({threshold:90,holdMs:1500,allowed:new Set(['chi_kien'])}),hit=null,t=0;

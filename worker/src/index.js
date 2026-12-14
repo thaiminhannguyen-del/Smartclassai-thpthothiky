@@ -445,14 +445,20 @@ async function safetyAlert(request,env){
   if(typeof b.event_id!=='string'||!EVENT_ID_RE.test(b.event_id))return error(400,'Mã sự kiện không hợp lệ');
   const label=normalizeLabel(b.label), confidence=num(b.confidence,0,100), duration=num(b.duration_ms,0,600000);
   if(!label||confidence===null)return error(400,'Nhãn hoặc độ tin cậy không hợp lệ');
+  return respond({ok:true,...await recordSafetyAlert(env,b.event_id,label,confidence,duration,'web')});
+}
+// Dùng chung cho trang Giám sát AI (web) và Camera AI OhStem qua YOLO UNO (camera).
+async function recordSafetyAlert(env,eventId,label,confidence,duration,source){
   const t=now();
+  const dup=await env.DB.prepare('SELECT id FROM safety_alerts WHERE event_id=?').bind(eventId).first();
+  if(dup)return {id:dup.id,merged:false};
   // Chống "bão" cảnh báo: trong 30 giây chỉ ghi một cảnh báo chưa xử lý.
   const recent=await env.DB.prepare('SELECT id FROM safety_alerts WHERE ack_at IS NULL AND ts>? ORDER BY ts DESC LIMIT 1').bind(t-SAFETY_COOLDOWN_MS).first();
-  if(recent)return respond({ok:true,id:recent.id,merged:true});
-  const r=await env.DB.prepare('INSERT OR IGNORE INTO safety_alerts(event_id,ts,label,confidence,duration_ms,source) VALUES(?,?,?,?,?,?)').bind(b.event_id,t,label,confidence,Math.round(duration||0),'web').run();
-  if(r?.meta?.changes ?? r?.changes)await logAction(env,`Cảnh báo AI: ${label} (${Math.round(confidence)}%)`,null,'Chờ giáo viên kiểm tra',`Camera AI`);
-  const row=await env.DB.prepare('SELECT id FROM safety_alerts WHERE event_id=?').bind(b.event_id).first();
-  return respond({ok:true,id:row?.id??null,merged:false});
+  if(recent)return {id:recent.id,merged:true};
+  const r=await env.DB.prepare('INSERT OR IGNORE INTO safety_alerts(event_id,ts,label,confidence,duration_ms,source) VALUES(?,?,?,?,?,?)').bind(eventId,t,label,confidence,Math.round(duration||0),source).run();
+  if(r?.meta?.changes ?? r?.changes)await logAction(env,`Cảnh báo AI: ${label} (${Math.round(confidence)}%)`,null,'Chờ giáo viên kiểm tra',source==='camera'?'Camera AI OhStem':'Camera AI (web)');
+  const row=await env.DB.prepare('SELECT id FROM safety_alerts WHERE event_id=?').bind(eventId).first();
+  return {id:row?.id??null,merged:false};
 }
 async function safetyList(env){
   const alerts=(await env.DB.prepare('SELECT id,ts,label,confidence,duration_ms,source,ack_at,note FROM safety_alerts ORDER BY ts DESC LIMIT 50').all()).results||[];
@@ -558,9 +564,17 @@ export async function syncPayload(payload, env) {
     if(student){const drill=await openDrill(env);if(drill&&JSON.parse(drill.expected_json).includes(student))await env.DB.prepare('INSERT OR IGNORE INTO evac_safe(drill_id,student_id,ts,source) VALUES(?,?,?,?)').bind(drill.id,student,tEvent,source).run();}
     acceptedIds.push(scan.event_id);
   }
+  // Camera AI OhStem: lớp 'bao_luc' trong cùng mô hình điểm danh → cảnh báo bạo lực
+  const acceptedAlerts=[];
+  for(const a of (Array.isArray(payload.safety_alerts)?payload.safety_alerts.slice(0,4):[])){
+    if(!a||typeof a.event_id!=='string'||!EVENT_ID_RE.test(a.event_id))continue;
+    const label=normalizeLabel(a.label),conf=num(a.confidence,0,100),dur=num(a.duration_ms,0,600000);
+    if(!label||conf===null)continue;
+    try{await recordSafetyAlert(env,a.event_id,label,conf,dur,'camera');acceptedAlerts.push(a.event_id);}catch(e){console.error('safety alert',e);}
+  }
   const active=await openSession(env);
   const cmd=await env.DB.prepare('SELECT id,target,value FROM commands WHERE device_id=? AND ack_at IS NULL AND expires_at>? ORDER BY created_at ASC LIMIT 8').bind(DEVICE_ID,now()).all();
-  return respond({ok:true,accepted_scan_ids:acceptedIds,accepted_acks:acks.filter(a=>a&&typeof a.id==='string'&&/^[a-f0-9-]{36}$/.test(a.id)&&['ok','failed','rejected'].includes(a.result)).map(a=>a.id),attendance_session:active?.id||null,commands:(cmd.results||[]).map(c=>({id:c.id,target:c.target,value:JSON.parse(c.value)})),config:{light_threshold:cfg.light_threshold,fan_temp_threshold:cfg.fan_temp_threshold,ac_temp_threshold:cfg.ac_temp_threshold},alarm_level:fireNow.level});
+  return respond({ok:true,accepted_scan_ids:acceptedIds,accepted_alert_ids:acceptedAlerts,accepted_acks:acks.filter(a=>a&&typeof a.id==='string'&&/^[a-f0-9-]{36}$/.test(a.id)&&['ok','failed','rejected'].includes(a.result)).map(a=>a.id),attendance_session:active?.id||null,commands:(cmd.results||[]).map(c=>({id:c.id,target:c.target,value:JSON.parse(c.value)})),config:{light_threshold:cfg.light_threshold,fan_temp_threshold:cfg.fan_temp_threshold,ac_temp_threshold:cfg.ac_temp_threshold},alarm_level:fireNow.level});
 }
 
 export default {
