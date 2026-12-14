@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Giám sát AI · Smart Class AI</title>
+  <link rel="icon" type="image/png" href="./icons/favicon-scai-v2.png">
+  <link rel="stylesheet" href="./giam-sat.css?v=ai1">
+  <!-- TensorFlow.js: mô hình chạy NGAY TRÊN MÁY NÀY, ảnh camera không gửi lên Internet. -->
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/dist/tf.min.js" defer></script>
+  <script src="./giam-sat-logic.js?v=ai1" defer></script>
+  <script src="./giam-sat.js?v=ai1" defer></script>
+</head>
+<body>
+  <header class="gs-top">
+    <a class="gs-back" href="./">← Về trang chính</a>
+    <h1>GIÁM SÁT AI</h1>
+    <span id="gs-login" class="gs-pill">Đang kiểm tra đăng nhập…</span>
+  </header>
+
+  <main class="gs-main">
+    <section class="gs-card gs-intro">
+      <p><b>Trang này dùng cho giáo viên/quản trị.</b> Mô hình AI chạy trên chính máy tính này. Hệ thống <b>không ghi hình, không gửi ảnh</b> lên máy chủ; chỉ gửi <i>nhãn</i> (ví dụ <code>chi_kien</code>, <code>bao_luc</code>) và <i>độ tin cậy</i>.</p>
+      <div class="gs-tabs" role="tablist">
+        <button type="button" role="tab" class="gs-tab active" data-mode="attendance" aria-selected="true">Điểm danh khuôn mặt</button>
+        <button type="button" role="tab" class="gs-tab" data-mode="violence" aria-selected="false">Phát hiện bạo lực</button>
+      </div>
+    </section>
+
+    <section class="gs-grid">
+      <div class="gs-card gs-video-card">
+        <div class="gs-video-wrap">
+          <video id="gs-video" playsinline muted></video>
+          <div id="gs-overlay" class="gs-overlay" hidden></div>
+          <p id="gs-video-empty" class="gs-empty">Chưa bật camera</p>
+        </div>
+        <div class="gs-row">
+          <label>Camera <select id="gs-camera"><option value="">Mặc định</option></select></label>
+          <button type="button" id="gs-start" class="gs-btn">Bật camera + AI</button>
+          <button type="button" id="gs-stop" class="gs-btn gs-btn-ghost" disabled>Dừng</button>
+        </div>
+        <p class="gs-small">Dùng được webcam laptop, webcam USB, điện thoại làm webcam (DroidCam, Iriun) hoặc <b>camera IP</b> qua <b>camera ảo của OBS Studio</b> (xem hướng dẫn mục 3.1). Trình duyệt không đọc trực tiếp link RTSP.</p>
+        <div id="gs-bars" class="gs-bars" aria-live="polite"></div>
+        <p class="gs-small">Tốc độ: <span id="gs-fps">—</span> khung/giây</p>
+      </div>
+
+      <div class="gs-card">
+        <h2 id="gs-panel-title">Mô hình điểm danh</h2>
+        <label class="gs-field"><span>Link mô hình (Teachable Machine hoặc thư mục <code>/models/…/</code>)</span>
+          <input id="gs-model-url" type="url" placeholder="https://teachablemachine.withgoogle.com/models/XXXXXXX/" autocomplete="off">
+        </label>
+        <div class="gs-row">
+          <button type="button" id="gs-load" class="gs-btn">Tải mô hình</button>
+          <span id="gs-model-status" class="gs-small">Chưa tải</span>
+        </div>
+        <label class="gs-field">Ngưỡng tin cậy (%) <input id="gs-threshold" type="number" min="50" max="100" step="1"><small class="gs-small" id="gs-threshold-note">Điểm danh: tối thiểu 90% (máy chủ chỉ ghi nhận từ 90%). Bạo lực: mặc định 80%.</small></label>
+        <label class="gs-field">Giữ ổn định (giây) <input id="gs-hold" type="number" min="0.5" max="10" step="0.5"></label>
+        <label class="gs-field" id="gs-alert-labels-wrap" hidden><span>Nhãn gây cảnh báo (cách nhau bởi dấu phẩy)</span>
+          <input id="gs-alert-labels" type="text" placeholder="bao_luc">
+        </label>
+
+        <div id="gs-att-panel">
+          <h3>Phiên điểm danh</h3>
+          <p id="gs-session" class="gs-small">—</p>
+          <ul id="gs-roster" class="gs-roster"></ul>
+        </div>
+
+        <div id="gs-vio-panel" hidden>
+          <h3>Cảnh báo gần đây</h3>
+          <p class="gs-small">Mỗi cảnh báo cần giáo viên kiểm tra tận nơi. Bấm “Báo nhầm” nếu AI sai để thống kê độ chính xác.</p>
+          <ul id="gs-alerts" class="gs-alerts"></ul>
+        </div>
+      </div>
+    </section>
+
+    <section class="gs-card">
+      <h2>Nhật ký trên máy này</h2>
+      <ol id="gs-log" class="gs-log"></ol>
+    </section>
+  </main>
+  <div id="gs-alarm" class="gs-alarm" hidden role="alert">
+    <b>⚠ CẢNH BÁO: nghi có xô xát / bạo lực</b>
+    <span id="gs-alarm-text"></span>
+    <button type="button" id="gs-alarm-close" class="gs-btn">Đã thấy</button>
+  </div>
+</body>
+</html>

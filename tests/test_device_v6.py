@@ -55,6 +55,21 @@ with tempfile.TemporaryDirectory() as tmp:
     m['local_enable']()
     snap = m['snapshot']()
     ck(snap['controls']['ac_mode'] == 'auto' and snap['controls']['ac_on'] is False and snap['controls']['ac_wired'] is False, 'snapshot co may lanh + chua noi day')
+    # Camera AI: lop bao_luc trong cung mo hinh -> canh bao, khong anh huong diem danh
+    m['camera_skip_sample'] = False
+    ck(not any(m['camera_sample']('bao_luc', 95, t) for t in (0, 300)), 'chua du 3 goi -> chua canh bao')
+    m['camera_sample']('bao_luc', 95, 600)
+    ck(len(m['pending_alerts']) == 1 and m['pending_alerts'][0]['label'] == 'bao_luc', 'du 3 goi trong 2 giay -> canh bao')
+    for t in range(900, 20000, 300): m['camera_sample']('bao_luc', 95, t)
+    ck(len(m['pending_alerts']) == 1, 'cach nhau 30 giay')
+    for t in (40000, 43000, 46000): m['camera_sample']('bao_luc', 95, t)
+    ck(len(m['pending_alerts']) == 1, 'goi thua (cach 3 giay) khong canh bao')
+    for t in (50000, 50300, 50600): m['camera_sample']('bao_luc', 60, t)
+    ck(len(m['pending_alerts']) == 1, 'do tin cay thap khong canh bao')
+    snap = m['snapshot'](); ck(snap['safety_alerts'][0]['event_id'] == m['pending_alerts'][0]['event_id'], 'snapshot co canh bao')
+    m['handle_sync_result']({'scans': [], 'acks': []}, {'ok': True, 'attendance_session': None, 'accepted_scan_ids': [], 'accepted_alert_ids': [snap['safety_alerts'][0]['event_id']], 'commands': []})
+    ck(m['pending_alerts'] == [], 'may chu nhan -> xoa khoi hang doi')
+    ck(not any(e.get('label') == 'bao_luc' for e in m['pending_scans']), 'bao_luc khong bao gio thanh diem danh')
     class FakePin:
         def __init__(self): self.v = None
         def write_digital(self, v): self.v = v

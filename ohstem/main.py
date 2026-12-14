@@ -14,6 +14,11 @@ HTTP_TIMEOUT = 4
 CAMERA_MODE = 'off'  # Enable only the already-existing camera connection; no rewiring.
 AI_CONFIDENCE = 90
 AI_STABLE_SAMPLES = 2
+# Canh bao bao luc tu CUNG Camera AI: mo hinh Teachable Machine co them lop 'bao_luc'.
+# Chi gui canh bao khi >= VIOLENCE_SAMPLES goi tin 'bao_luc' >= VIOLENCE_CONFIDENCE trong 2 giay; cach nhau >= 30 giay.
+VIOLENCE_LABELS = ('bao_luc',)
+VIOLENCE_CONFIDENCE = 80
+VIOLENCE_SAMPLES = 3
 ENABLE_NTP = True  # One best-effort attempt only after the first successful HTTPS sync.
 
 from pins import *
@@ -329,6 +334,29 @@ def set_attendance_session(sid):
     # Do not retag queued events on session change. The server rejects old sessions.
 
 
+violence_hits = []
+violence_last_alert = None
+pending_alerts = []
+
+
+def violence_sample(label,confidence,tick):
+    # Hoat dong ca khi khong co phien diem danh. Chi nhan + do tin cay, khong co anh.
+    global violence_last_alert
+    violence_hits[:] = [t for t in violence_hits if 0<=time.ticks_diff(tick,t)<=2000]
+    if label not in VIOLENCE_LABELS or not isinstance(confidence,(int,float)) or isinstance(confidence,bool) or not VIOLENCE_CONFIDENCE<=confidence<=100:
+        return False
+    violence_hits.append(tick)
+    if len(violence_hits)<VIOLENCE_SAMPLES: return False
+    if violence_last_alert is not None and 0<=time.ticks_diff(tick,violence_last_alert)<30000: return False
+    violence_last_alert=tick
+    duration=time.ticks_diff(tick,violence_hits[0])
+    violence_hits.clear()
+    if len(pending_alerts)>=5: pending_alerts.pop(0)
+    pending_alerts.append({'event_id':make_event_id(),'label':label,'confidence':confidence,'duration_ms':duration})
+    print('AI violence alert queued')
+    return True
+
+
 def camera_sample(label,confidence,tick):
     global camera_candidate,camera_samples,camera_receiving_tick,camera_skip_sample,camera_last_tick
     label=normalize_label(label)
@@ -341,6 +369,10 @@ def camera_sample(label,confidence,tick):
         return False
     if camera_skip_sample:
         camera_skip_sample=False
+        return False
+    if label in VIOLENCE_LABELS:
+        camera_candidate=None; camera_samples=0; camera_last_tick=None
+        violence_sample(label,confidence,tick)
         return False
     if (not attendance_session or label not in CAMERA_LABELS or not isinstance(confidence,(int,float)) or not AI_CONFIDENCE<=confidence<=100):
         camera_candidate=None; camera_samples=0; camera_last_tick=None
@@ -640,7 +672,7 @@ def snapshot():
         'lcd_text': state['lcd_msg'] or '',
         'attendance_session_id': attendance_session,
         'camera_receiving': camera_receiving_tick is not None and 0<=time.ticks_diff(time.ticks_ms(),camera_receiving_tick)<5000,
-        'scans': pending_scans[:16], 'acks': pending_acks[:16]
+        'scans': pending_scans[:16], 'acks': pending_acks[:16], 'safety_alerts': pending_alerts[:4]
     }
 
 
@@ -666,6 +698,9 @@ def handle_sync_result(data, result):
         if confirmed:
             pending_scans[:] = [x for x in pending_scans if x['event_id'] not in confirmed]
             save_scans()
+    acc_alerts = result.get('accepted_alert_ids', [])
+    if isinstance(acc_alerts, list) and acc_alerts:
+        pending_alerts[:] = [x for x in pending_alerts if x['event_id'] not in acc_alerts]
     # V1 HTTPS API confirms all valid submitted ACKs with ok=true.
     sent_acks = [x['id'] for x in data['acks']]
     pending_acks[:] = [x for x in pending_acks if x['id'] not in sent_acks]

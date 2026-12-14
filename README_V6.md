@@ -107,3 +107,11 @@ mỗi 3 giây, mở bằng Chrome qua mọi trang, đăng nhập, mở phiên đ
 
 Cơ sở dữ liệu: migration `0005_v6_ac.sql` chỉ THÊM 3 cột (`ac_mode`, `ac_on`, `ac_wired`) vào bảng `telemetry`.
 Sao lưu D1 trước khi chạy như mục Triển khai. Mạch chưa nạp firmware mới vẫn đồng bộ bình thường (web để trống máy lạnh).
+
+## AI: điểm danh khuôn mặt và phát hiện bạo lực (thêm tháng 12/2026)
+
+- Trang mới `/giam-sat.html` (nút **Mở Giám sát AI** trong mục Giám sát): chạy mô hình Teachable Machine/Colab bằng TensorFlow.js ngay trên máy giáo viên, chỉ gửi nhãn + độ tin cậy.
+- API mới (cần đăng nhập): `POST /api/admin/ai-attendance`, `GET /api/admin/safety`, `POST /api/admin/safety/alert`, `POST /api/admin/safety/ack`. `/api/admin/status` có thêm `safety_open`.
+- Migration `0006_ai_safety.sql` (chỉ thêm bảng `safety_alerts`).
+- Hướng dẫn huấn luyện + notebook Colab: `ai_training/README_HUAN_LUYEN.md`.
+- Kiểm thử: `node --experimental-sqlite tests/test_ai.mjs`.
