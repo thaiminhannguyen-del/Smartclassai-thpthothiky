@@ -1,4 +1,7 @@
 D = {
+# AI giám sát
+"Camera AI nghi có xô xát / bạo lực – giáo viên kiểm tra ngay":"AI camera suspects a fight / violence – teacher please check now","Cảnh báo chưa xử lý:":"Unhandled alerts:","Mở Giám sát AI":"Open AI monitor",
+"Điểm danh khuôn mặt và phát hiện bạo lực bằng webcam máy tính; mô hình chạy trên máy, không gửi ảnh lên mạng.":"Face attendance and violence detection with a computer webcam; the model runs on the computer and never uploads images.",
 "Giới thiệu":"About","Tổng quan":"Overview","Sĩ số":"Attendance","Giám sát":"Monitor","Sơ đồ lớp":"Room map","Thiết bị":"Devices","Biểu đồ":"Charts","Cảnh báo":"Alerts","Điện năng":"Energy","Học liệu":"Materials","Sơ tán":"Evacuation","Cài đặt":"Settings",
 "Cảnh báo & nhật ký":"Alerts & log","Các khu vực":"Sections","Điều hướng ứng dụng":"App navigation","Cài SCAI":"Install SCAI","Mở cài đặt":"Open settings",
 "Đăng nhập":"Log in","Đăng xuất":"Log out","Chưa kết nối":"Not connected","YOLO UNO Online":"YOLO UNO Online","YOLO UNO Offline":"YOLO UNO Offline",

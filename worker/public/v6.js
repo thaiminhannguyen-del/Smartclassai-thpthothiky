@@ -386,6 +386,7 @@
     set('#hl-foot', on ? 'Cập nhật tự động từ YOLO UNO mỗi vài giây.' : 'Mạch đang ngoại tuyến nên không hiện số đo.');
   }
   renderHome(); renderOvHero(); renderAcTile();
+  addEventListener('scai:safety', () => { const b = $('#v6-safety'); if (!b) return; const n = S.isAdmin ? S.safetyOpen || 0 : 0; b.hidden = !n; $('#v6-safety-n').textContent = n; });
   addEventListener('scai:status', () => { renderAcTile(); renderFire(); renderHome(); renderOvHero(); if (S.page === 'overview') renderOverview(); if (S.page === 'room') renderRoom(); if (S.page === 'devices') renderDevices(); });
   addEventListener('scai:controls', () => { renderAcTile(); renderOvHero(); if (S.page === 'room') renderRoom(); if (S.page === 'devices') renderDevices(); });
   function openLogin() { const b = document.querySelector('#auth-toggle'); if (b && !S.isAdmin) b.click(); }

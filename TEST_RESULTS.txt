@@ -16,3 +16,5 @@ PASS 3262 assertions; 10550 event submissions; directed fuzz seed 0x752ed48a; SQ
 
 Browser Playwright: BLOCKED (ERR_BLOCKED_BY_ADMINISTRATOR); no runtime UI verification.
 Physical YOLO UNO, actual AI Camera, and Cloudflare: NOT TESTED.
+
+AI (14/12/2026): PASS 68 assertions tests/test_ai.mjs (SQLite). Browser test with Chromium fake camera + tiny test model: attendance marked, violence alert raised and acknowledged. scai_train.py smoke-tested on synthetic videos (TF 2.19 CPU); TF.js export matches Keras output. Real camera / real students / Colab GPU / Cloudflare: NOT TESTED.

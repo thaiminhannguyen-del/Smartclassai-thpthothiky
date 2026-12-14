@@ -197,7 +197,7 @@ async function status(env) {
     ac_mode: t.ac_mode ?? null, ac_on: !!t.ac_on, ac_wired: !!t.ac_wired,
     trash_open: !!t.trash_open, lcd_text: t.lcd_text ?? null, wifi_rssi: t.wifi_rssi ?? null,
     camera_receiving: !!t.camera_receiving, attendance_session_id: t.attendance_session_id ?? null
-  } : null, pending: count?.n || 0 });
+  } : null, pending: count?.n || 0, safety_open: (await env.DB.prepare('SELECT COUNT(*) AS n FROM safety_alerts WHERE ack_at IS NULL').first().catch(()=>null))?.n || 0 });
 }
 async function openSession(env) {
   return env.DB.prepare('SELECT * FROM attendance_sessions WHERE ended_at IS NULL').first();
@@ -416,6 +416,60 @@ async function evacChange(request,env){
   return evacStatus(env);
 }
 
+/* ===================== AI: điểm danh khuôn mặt trên trình duyệt + cảnh báo bạo lực ===================== */
+// Trang /giam-sat.html chạy mô hình (Teachable Machine / Colab) NGAY TRÊN TRÌNH DUYỆT.
+// Máy chủ chỉ nhận nhãn + độ tin cậy; không nhận, không lưu ảnh hay video.
+const EVENT_ID_RE = /^[A-Za-z0-9:_-]{6,100}$/;
+async function aiAttendance(request,env){
+  if(!sameOrigin(request))return error(403,'Nguồn gửi không hợp lệ');
+  const b=await parseBody(request);
+  if(typeof b.event_id!=='string'||!EVENT_ID_RE.test(b.event_id))return error(400,'Mã sự kiện không hợp lệ');
+  const label=normalizeLabel(b.label), confidence=num(b.confidence,0,100);
+  if(!label||confidence===null)return error(400,'Nhãn hoặc độ tin cậy không hợp lệ');
+  const active=await openSession(env);
+  if(!active)return error(409,'Chưa mở phiên điểm danh');
+  const student=STUDENT_IDS.has(label)&&confidence>=AI_CONFIDENCE?label:null;
+  const eventId='web-'+b.event_id, t=now();
+  // Cùng một câu lệnh với đường YOLO UNO: trigger attendance_event_mark ghi có mặt, không bao giờ đếm trùng.
+  await env.DB.prepare(`INSERT OR IGNORE INTO attendance_events(event_id,session_id,source,identity,student_id,confidence,received_at,eligible)
+    VALUES(?,?,?,?,?,?,?,CASE WHEN ? IS NOT NULL AND EXISTS(SELECT 1 FROM attendance_sessions WHERE id=? AND ended_at IS NULL) THEN 1 ELSE 0 END)`)
+    .bind(eventId,active.id,'ai',label,student,confidence,t,student,active.id).run();
+  if(student){const drill=await openDrill(env);if(drill&&JSON.parse(drill.expected_json).includes(student))await env.DB.prepare('INSERT OR IGNORE INTO evac_safe(drill_id,student_id,ts,source) VALUES(?,?,?,?)').bind(drill.id,student,t,'ai').run();}
+  const present=await env.DB.prepare('SELECT COUNT(*) AS n FROM attendance_presence WHERE session_id=?').bind(active.id).first();
+  return respond({ok:true,accepted:!!student,student_id:student,present:present?.n||0,total:CLASS.length});
+}
+const SAFETY_COOLDOWN_MS = 30000;
+async function safetyAlert(request,env){
+  if(!sameOrigin(request))return error(403,'Nguồn gửi không hợp lệ');
+  const b=await parseBody(request);
+  if(typeof b.event_id!=='string'||!EVENT_ID_RE.test(b.event_id))return error(400,'Mã sự kiện không hợp lệ');
+  const label=normalizeLabel(b.label), confidence=num(b.confidence,0,100), duration=num(b.duration_ms,0,600000);
+  if(!label||confidence===null)return error(400,'Nhãn hoặc độ tin cậy không hợp lệ');
+  const t=now();
+  // Chống "bão" cảnh báo: trong 30 giây chỉ ghi một cảnh báo chưa xử lý.
+  const recent=await env.DB.prepare('SELECT id FROM safety_alerts WHERE ack_at IS NULL AND ts>? ORDER BY ts DESC LIMIT 1').bind(t-SAFETY_COOLDOWN_MS).first();
+  if(recent)return respond({ok:true,id:recent.id,merged:true});
+  const r=await env.DB.prepare('INSERT OR IGNORE INTO safety_alerts(event_id,ts,label,confidence,duration_ms,source) VALUES(?,?,?,?,?,?)').bind(b.event_id,t,label,confidence,Math.round(duration||0),'web').run();
+  if(r?.meta?.changes ?? r?.changes)await logAction(env,`Cảnh báo AI: ${label} (${Math.round(confidence)}%)`,null,'Chờ giáo viên kiểm tra',`Camera AI`);
+  const row=await env.DB.prepare('SELECT id FROM safety_alerts WHERE event_id=?').bind(b.event_id).first();
+  return respond({ok:true,id:row?.id??null,merged:false});
+}
+async function safetyList(env){
+  const alerts=(await env.DB.prepare('SELECT id,ts,label,confidence,duration_ms,source,ack_at,note FROM safety_alerts ORDER BY ts DESC LIMIT 50').all()).results||[];
+  const open=await env.DB.prepare('SELECT COUNT(*) AS n FROM safety_alerts WHERE ack_at IS NULL').first();
+  return respond({ok:true,alerts,open:open?.n||0});
+}
+async function safetyAck(request,env){
+  if(!sameOrigin(request))return error(403,'Nguồn gửi không hợp lệ');
+  const b=await parseBody(request);
+  if(!Number.isInteger(b.id)||b.id<1)return error(400,'Cảnh báo không hợp lệ');
+  const verdict=['dung','nham'].includes(b.verdict)?b.verdict:'dung';
+  const note=verdict==='nham'?'Báo nhầm':'Đã xử lý';
+  const r=await env.DB.prepare('UPDATE safety_alerts SET ack_at=?,note=? WHERE id=? AND ack_at IS NULL').bind(now(),note,b.id).run();
+  if(r?.meta?.changes ?? r?.changes)await logAction(env,`Xác nhận cảnh báo AI #${b.id}`,null,note);
+  return safetyList(env);
+}
+
 export async function syncPayload(payload, env) {
   if (payload.device_id !== DEVICE_ID) return error(400, 'Thiết bị không đúng');
   const t = now();
@@ -553,6 +607,10 @@ export default {
       if (method === 'POST' && url.pathname === '/api/admin/materials') return await saveMaterial(request, env);
       if (method === 'GET' && url.pathname === '/api/admin/evac') return await evacStatus(env);
       if (method === 'POST' && url.pathname === '/api/admin/evac') return await evacChange(request, env);
+      if (method === 'POST' && url.pathname === '/api/admin/ai-attendance') return await aiAttendance(request, env);
+      if (method === 'GET' && url.pathname === '/api/admin/safety') return await safetyList(env);
+      if (method === 'POST' && url.pathname === '/api/admin/safety/alert') return await safetyAlert(request, env);
+      if (method === 'POST' && url.pathname === '/api/admin/safety/ack') return await safetyAck(request, env);
       if (method === 'POST' && url.pathname === '/api/admin/command') {
         return await command(request,env);
       }

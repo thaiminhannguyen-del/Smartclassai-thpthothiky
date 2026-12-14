@@ -226,6 +226,7 @@
     try {
       const status = await api('/api/admin/status');
       renderControls(status.controls);
+      shared.safetyOpen = status.safety_open || 0; emit('scai:safety', shared.safetyOpen);
       $('#command-status').textContent = status.pending
         ? `Đang chờ mạch xác nhận ${status.pending} lệnh. Kết nối gần nhất: ${formatTime(status.device.updated_at)}.`
         : `Không có lệnh đang chờ. Kết nối gần nhất: ${formatTime(status.device.updated_at)}.`;
