@@ -14,6 +14,7 @@ Các file trong thư mục này:
 * `SCAI_huan_luyen_AI.ipynb`: notebook Google Colab, mở bằng Colab rồi chạy lần lượt (đã nhúng sẵn công cụ).
 * `scai_train.py`: công cụ huấn luyện (MobileNetV2, chia train/test theo buổi quay, xuất TensorFlow.js, viết báo cáo).
 * `build_notebook.py`: tạo lại notebook sau khi sửa `scai_train.py`.
+* `camera_ip_bao_luc.py`: chạy phát hiện bạo lực trực tiếp từ camera IP (RTSP) trên laptop, gửi cảnh báo lên web.
 
 ---
 
@@ -123,6 +124,13 @@ Trang Giám sát AI nhận **bất kỳ camera nào mà máy tính nhìn thấy 
   2. Mở OBS ▸ Sources ▸ **+** ▸ **Media Source** ▸ bỏ chọn "Local File" ▸ dán link RTSP vào ô Input ▸ OK.
   3. Bấm **Start Virtual Camera** (góc phải dưới).
   4. Tải lại trang Giám sát AI ▸ ô Camera chọn **OBS Virtual Camera** ▸ Bật camera + AI.
+
+  **Cách 2 (không cần OBS, không cần mở trình duyệt): chạy chương trình Python `camera_ip_bao_luc.py`** trên laptop:
+  ```powershell
+  pip install tensorflow tf_keras opencv-python
+  python camera_ip_bao_luc.py --camera "rtsp://user:matkhau@192.168.1.20:554/stream1" --model out_bao_luc --web https://<website> --show
+  ```
+  `--model` là thư mục tải từ Colab (có `model.h5`) hoặc thư mục Teachable Machine ▸ Export ▸ Tensorflow ▸ **Keras** (có `keras_model.h5` + `labels.txt`). Chương trình hỏi mật khẩu quản trị, tự kết nối lại khi camera rớt mạng, kêu bíp và gửi cảnh báo lên web (banner đỏ + nhật ký), không lưu hình. Bỏ `--web` để chỉ chạy thử tại máy; dùng `--camera 0` để thử bằng webcam.
 
   Mật khẩu camera chỉ nằm trong OBS trên máy giáo viên, không đưa lên website. Camera IP chỉ truyền hình ảnh; **AI vẫn chạy trên máy tính**, nên máy tính phải bật và để mở tab Giám sát AI.
 
