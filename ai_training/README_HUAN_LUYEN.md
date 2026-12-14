@@ -15,6 +15,7 @@ Các file trong thư mục này:
 * `scai_train.py`: công cụ huấn luyện (MobileNetV2, chia train/test theo buổi quay, xuất TensorFlow.js, viết báo cáo).
 * `build_notebook.py`: tạo lại notebook sau khi sửa `scai_train.py`.
 * `camera_ip_bao_luc.py`: chạy phát hiện bạo lực trực tiếp từ camera IP (RTSP) trên laptop, gửi cảnh báo lên web.
+* `camera_ip_lop_hoc.py`: một camera IP vừa điểm danh theo vị trí chỗ ngồi, vừa phát hiện bạo lực.
 
 ---
 
@@ -136,7 +137,26 @@ Trang Giám sát AI nhận **bất kỳ camera nào mà máy tính nhìn thấy 
 
 Nên đặt camera **cao, nhìn bao quát lớp**, giống góc đã quay video huấn luyện. Nếu góc camera khác nhiều so với lúc quay dữ liệu, AI sẽ kém chính xác; khi đó quay thêm video `bao_luc`/`binh_thuong` từ chính camera này rồi huấn luyện lại.
 
-### 3.2 Một Camera AI OhStem làm cả 2 việc
+### 3.2 Camera IP: điểm danh theo vị trí chỗ ngồi + phát hiện bạo lực
+
+Chương trình `camera_ip_lop_hoc.py` cho **một camera IP nhìn bao quát lớp** làm cả 2 việc:
+
+* **Điểm danh theo chỗ ngồi**: vẽ ô chỗ ngồi của từng bạn lên hình camera (1 lần). YOLOv8 (có sẵn, **không cần huấn luyện**) tìm người mỗi giây; ô có người ngồi ổn định ≥ 90% thời gian trong 10 giây thì bạn của ô đó được ghi có mặt trong phiên đang mở. Chương trình in danh sách chỗ trống.
+* **Phát hiện bạo lực**: như `camera_ip_bao_luc.py` (thêm `--model`).
+
+```powershell
+pip install tensorflow tf_keras opencv-python ultralytics
+# 1) Vẽ chỗ ngồi: kéo chuột từng ô (bàn + ghế của 1 bạn), Enter sau mỗi ô, Esc khi xong, rồi gõ nhãn
+python camera_ip_lop_hoc.py --camera "rtsp://..." --setup-seats cho_ngoi.json
+# 2) Trong giờ học (mở phiên ở trang Sĩ số trước)
+python camera_ip_lop_hoc.py --camera "rtsp://..." --seats cho_ngoi.json --model out_bao_luc --web https://<website> --show
+```
+
+Lưu ý quan trọng: camera biết **chỗ có người ngồi**, không biết **người đó là ai** (ngồi nhầm chỗ hoặc ngồi hộ thì vẫn tính). Vì vậy nên kết hợp: Camera AI OhStem hoặc RFID ở cửa xác nhận **ai** vào lớp, camera IP xác nhận **chỗ nào** có người và phát hiện xô xát. Đặt camera cao, phía trước lớp, để các bạn không che nhau. Nếu đổi chỗ ngồi thì chạy lại bước vẽ. File `cho_ngoi.jpg` có hình lớp học, không đưa lên GitHub.
+
+Đề xuất số liệu cho báo cáo: so sánh sĩ số từ chỗ ngồi với sĩ số thật trong 10 tiết (đúng/sai từng ô).
+
+### 3.3 Một Camera AI OhStem làm cả 2 việc
 
 Camera AI OhStem chỉ chạy **một mô hình** mỗi lúc, nhưng một mô hình có thể có nhiều lớp. Huấn luyện **một** mô hình Teachable Machine gồm: 10 lớp học sinh + `nguoi_la` + `khong_co_ai` + **`bao_luc`** (video nhóm diễn xô đẩy, chụp ở góc camera thật). Firmware YOLO UNO:
 

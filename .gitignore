@@ -8,3 +8,5 @@ worker/public/models/diem-danh/
 ai_training/data/
 ai_training/out*/
 SCAI_du_lieu/
+ai_training/cho_ngoi*.jpg
+*.pt
