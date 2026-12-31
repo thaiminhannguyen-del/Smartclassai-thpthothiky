@@ -156,9 +156,14 @@ Lưu ý quan trọng: camera biết **chỗ có người ngồi**, không biết
 
 Đề xuất số liệu cho báo cáo: so sánh sĩ số từ chỗ ngồi với sĩ số thật trong 10 tiết (đúng/sai từng ô).
 
-### 3.3 Không dùng Camera AI OhStem cho phần bạo lực
+### 3.3 Cách bố trí nhóm đã chọn: 2 camera
 
-Nhóm chọn **camera IP** để phát hiện bạo lực. Camera AI OhStem và chương trình trên YOLO UNO giữ nguyên, không gửi cảnh báo bạo lực. Chương trình trên laptop báo cho web mỗi phút; trang **An toàn** hiện rõ khi camera mất hình hoặc chương trình đã tắt.
+| Camera | Đặt ở đâu | Việc |
+|---|---|---|
+| Camera AI OhStem | cửa, phía trước lớp | điểm danh khuôn mặt (biết **ai** vào lớp) |
+| Camera IP | cao, nhìn bao quát trong lớp | phát hiện bạo lực và chỗ ngồi (biết **ô nào** có người) |
+
+Camera IP chạy bằng một lệnh `camera_ip_lop_hoc.py` ở mục 3.2 với cả `--seats` và `--model`. Trang **An toàn ▸ Vị trí trong lớp** đối chiếu hai camera: có người ngồi nhưng chưa qua cửa, đã qua cửa nhưng chỗ trống. Camera OhStem và chương trình YOLO UNO giữ nguyên.
 
 Cần Internet để tải thư viện TensorFlow.js lần đầu. Máy tính nên có Chrome/Edge bản mới; laptop phổ thông chạy được khoảng 5 khung hình/giây.
 

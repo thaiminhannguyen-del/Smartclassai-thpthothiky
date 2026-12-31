@@ -15,7 +15,8 @@
     get(mode) { try { return { ...DEFAULTS[mode], ...JSON.parse(localStorage.getItem('scai-ai-' + mode) || '{}') }; } catch { return { ...DEFAULTS[mode] }; } },
     set(mode, v) { localStorage.setItem('scai-ai-' + mode, JSON.stringify(v)); }
   };
-  let mode = location.hash === '#diem-danh' ? 'attendance' : 'violence', model = null, labels = [], imageSize = 224, stream = null, running = false, timer = null;
+  let pane = { '#diem-danh': 'attendance', '#vi-tri': 'seats' }[location.hash] || 'violence';
+  let mode = pane === 'attendance' ? 'attendance' : 'violence', model = null, labels = [], imageSize = 224, stream = null, running = false, timer = null;
   let tracker = null, detector = null, roster = [], sessionId = null, frames = 0, fpsT = performance.now();
   const loaded = { attendance: null, violence: null };
 
@@ -49,11 +50,11 @@
   /* ---------- chế độ ---------- */
   function fillForm() {
     const c = store.get(mode);
-    document.querySelectorAll('.gs-tab').forEach(b => { const on = b.dataset.mode === mode; b.classList.toggle('active', on); b.setAttribute('aria-pressed', on); });
-    document.querySelectorAll('[data-only]').forEach(e => { e.hidden = e.dataset.only !== mode; });
+    document.querySelectorAll('.gs-tab').forEach(b => { const on = b.dataset.mode === pane; b.classList.toggle('active', on); b.setAttribute('aria-pressed', on); });
+    document.querySelectorAll('[data-only]').forEach(e => { e.hidden = !e.dataset.only.split(' ').includes(pane); });
     $('#gs-threshold-note').textContent = mode === 'attendance' ? 'Tối thiểu 90%, máy chủ không nhận thấp hơn.' : 'Mặc định 80%. Hạ thấp thì ít bỏ sót hơn nhưng báo nhầm nhiều hơn.';
     $('#gs-model-url').value = c.url; $('#gs-threshold').value = c.threshold; $('#gs-hold').value = c.hold; $('#gs-alert-labels').value = c.labels;
-    $('#gs-cam-title').textContent = mode === 'attendance' ? 'Camera' : 'Webcam trên máy này';
+    $('#gs-cam-title').textContent = 'Webcam trên máy này';
     $('#gs-panel-title').textContent = mode === 'attendance' ? 'Mô hình điểm danh' : 'Mô hình phát hiện bạo lực';
     $('#gs-alert-labels-wrap').hidden = mode !== 'violence';
   }
@@ -77,16 +78,20 @@
     }
   }
   function setMode(m) {
-    if (m === mode) return;
-    mode = m;
-    stopSim(); history.replaceState(null, '', m === 'violence' ? '#bao-luc' : '#diem-danh');
+    if (m === pane) return;
+    pane = m; history.replaceState(null, '', { violence: '#bao-luc', seats: '#vi-tri', attendance: '#diem-danh' }[m]);
+    // Xem sơ đồ chỗ ngồi không làm dừng phát hiện bạo lực đang chạy
+    m = pane === 'attendance' ? 'attendance' : 'violence';
+    if (m === mode) { fillForm(); poll(); return; }
+    mode = m; stopSim();
     fillForm();
     const l = loaded[m]; model = l?.model || null; labels = l?.labels || []; imageSize = l?.imageSize || 224;
     $('#gs-model-status').textContent = model ? `Đã tải · ${labels.length} lớp: ${labels.join(', ')}` : 'Chưa tải';
     $('#gs-bars').replaceChildren(); $('#gs-overlay').hidden = true;
     buildLogic();
-    if (m === 'attendance') refreshRoster(); else refreshAlerts();
+    poll();
   }
+  function poll() { if (mode === 'attendance') refreshRoster(); else { refreshAlerts(); refreshDoor(); if (pane === 'seats') refreshSeats(); } }
 
   /* ---------- mô hình ---------- */
   async function loadModel() {
@@ -254,10 +259,28 @@
   // Camera IP chạy ở máy khác nên trang này phải nói rõ khi nó im lặng vì đã hỏng
   function renderCamera(s) {
     const c = $('#gs-cam'), age = s?.camera ? s.now - s.camera.last_seen : 0;
-    const [k, t] = !s ? ['bad', 'Mất kết nối máy chủ, chưa biết camera có đang chạy không.'] : !s.camera ? ['', 'Chưa nối camera IP.'] :
-      age > 150000 ? ['bad', `Camera IP không còn giám sát. Lần cuối: ${new Date(s.camera.last_seen).toLocaleString('vi-VN')}. Kiểm tra laptop và chương trình.`] :
-      !s.camera.working ? ['bad', 'Chương trình đang chạy nhưng không có hình từ camera. Kiểm tra nguồn, Wi-Fi và link RTSP.'] : ['ok', 'Camera IP đang giám sát.'];
+    const [k, t] = !s ? ['bad', 'Mất kết nối máy chủ, chưa biết camera có đang chạy không.'] : !s.camera ? ['', 'Chưa nối camera trong lớp.'] :
+      age > 150000 ? ['bad', `Camera trong lớp đã ngừng. Lần cuối: ${new Date(s.camera.last_seen).toLocaleString('vi-VN')}. Kiểm tra laptop và chương trình.`] :
+      !s.camera.working ? ['bad', 'Chương trình đang chạy nhưng không có hình từ camera. Kiểm tra nguồn, Wi-Fi và link RTSP.'] : !s.camera.violence ? ['', 'Đang xem chỗ ngồi. Chưa bật phát hiện bạo lực.'] : ['ok', 'Đang phát hiện bạo lực.'];
     c.className = 'gs-cam ' + k; if (c.textContent !== t) c.textContent = t;
+  }
+  async function refreshDoor() {
+    let k = 'bad', t = 'Không đọc được trạng thái.';
+    try { const s = await api('/api/admin/status'), on = s.device?.online, c = s.controls;
+      [k, t] = !on ? ['bad', 'YOLO UNO ngoại tuyến, cửa chưa điểm danh được.'] : !c?.attendance_session_id ? ['', 'Chưa mở phiên điểm danh. Mở ở mục Sĩ số.'] : c.camera_receiving ? ['ok', 'Đang điểm danh ở cửa.'] : ['', 'Phiên đang mở, camera chưa gửi nhận diện nào trong 5 giây qua.'];
+    } catch {}
+    const e = $('#gs-door'); e.className = 'gs-cam ' + k; if (e.textContent !== t) e.textContent = t;
+  }
+  async function refreshSeats() {
+    let s; try { s = await api('/api/admin/seats'); } catch { $('#gs-seat-note').textContent = 'Không tải được sơ đồ chỗ ngồi.'; return; }
+    const seated = s.students.filter(x => x.box), stale = !s.updated_at || s.now - s.updated_at > 150000;
+    const kind = x => x.taken ? (x.door || !s.session ? 'ok' : 'warn') : x.door ? 'away' : '';
+    $('#gs-map').replaceChildren(...(stale ? [] : seated.map(x => { const d = document.createElement('div'); d.className = 'gs-seat ' + kind(x); d.style.cssText = `left:${x.box[0] * 100}%;top:${x.box[1] * 100}%;width:${(x.box[2] - x.box[0]) * 100}%;height:${(x.box[3] - x.box[1]) * 100}%`; d.textContent = x.name.split(' ').slice(-2).join(' '); return d; })));
+    $('#gs-seat-note').textContent = !s.updated_at ? 'Chưa có sơ đồ. Nối camera trong lớp và vẽ ô chỗ ngồi trước.' : stale ? `Sơ đồ đã cũ (lúc ${new Date(s.updated_at).toLocaleString('vi-VN')}) nên không hiện. Kiểm tra camera trong lớp.` :
+      `${seated.filter(x => x.taken).length}/${seated.length} chỗ có người, cập nhật lúc ${new Date(s.updated_at).toLocaleTimeString('vi-VN')}.` + (s.session ? '' : ' Chưa mở phiên điểm danh nên chưa đối chiếu được với cửa.');
+    const names = k => seated.filter(x => kind(x) === k).map(x => x.name).join(', ');
+    const rows = stale || !s.session ? [] : [['Có người ngồi, chưa qua cửa', names('warn')], ['Đã qua cửa, chưa ngồi vào chỗ', names('away')], ['Chưa thấy ở cả hai camera', names('')]].filter(x => x[1]);
+    $('#gs-check').replaceChildren(...rows.map(([h, n]) => { const p = document.createElement('p'), b = document.createElement('b'); b.textContent = h + ': '; p.append(b, n); return p; }));
   }
   // Cảnh báo mới từ camera IP cũng kêu chuông trên trang này
   function announce(list) {
@@ -276,7 +299,7 @@
   let sim = 0;
   function stopSim() { if (!sim) return; clearInterval(sim); sim = 0; lastAlertAt = -Infinity; buildLogic(); /* cảnh báo thử không được chặn cảnh báo thật */ $('#gs-sim').disabled = false; $('#gs-video-empty').textContent = 'Chưa bật camera'; $('#gs-overlay').hidden = true; $('#gs-bars').replaceChildren(); }
   function startSim() {
-    if (running) { log('Dừng camera trước khi thử cảnh báo'); return; }
+    if (running) { log('Dừng webcam trước khi thử cảnh báo'); return; }
     stopSim(); buildLogic(); lastAlertAt = -Infinity;
     const t0 = performance.now(); $('#gs-sim').disabled = true; $('#gs-video-empty').textContent = 'Đang thử bằng điểm số giả, không có hình camera';
     log('Bắt đầu thử cảnh báo');
@@ -296,13 +319,14 @@
   $('#gs-stop').addEventListener('click', stop);
   $('#gs-alarm-close').addEventListener('click', () => { $('#gs-alarm').hidden = true; });
   $('#gs-sim').addEventListener('click', startSim);
-  $('#gs-cmd').textContent = `python camera_ip_bao_luc.py --camera "<link RTSP của camera>" --model <thư mục mô hình> --web ${DEMO ? 'https://<địa chỉ web thật>' : location.origin} --show`;
+  $('#gs-cmd').textContent = `python camera_ip_lop_hoc.py --camera "<link RTSP>" --seats cho_ngoi.json --model <thư mục mô hình> --web ${DEMO ? 'https://<địa chỉ web thật>' : location.origin} --show`;
+  $('#gs-cmd1').textContent = 'python camera_ip_lop_hoc.py --camera "<link RTSP>" --setup-seats cho_ngoi.json';
   $('#gs-copy').addEventListener('click', async () => { try { await navigator.clipboard.writeText($('#gs-cmd').textContent); log('Đã chép lệnh'); $('#gs-copy').textContent = 'Đã chép'; } catch { $('#gs-copy').textContent = 'Hãy chọn và chép bằng tay'; } });
   $('#gs-to-login').addEventListener('click', () => { try { sessionStorage.setItem('scai-next', 'giam-sat'); } catch {} });
   document.addEventListener('visibilitychange', () => { if (running) log(document.hidden ? '⚠ Trang bị ẩn: AI chạy chậm, có thể bỏ sót' : 'Trang hiện trở lại'); });
   ['#gs-threshold', '#gs-hold', '#gs-alert-labels', '#gs-model-url'].forEach(s => $(s).addEventListener('change', buildLogic));
   fillForm(); buildLogic();
-  checkLogin().then(ok => { if (ok) { if (mode === 'attendance') refreshRoster(); else refreshAlerts(); } });
-  setInterval(() => { if ($('#gs-app').hidden) return; if (mode === 'attendance') refreshRoster(); else refreshAlerts(); }, 10000);
+  checkLogin().then(ok => { if (ok) poll(); });
+  setInterval(() => { if (!$('#gs-app').hidden) poll(); }, 10000);
   listCameras();
 })();

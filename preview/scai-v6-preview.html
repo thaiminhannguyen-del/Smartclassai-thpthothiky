@@ -1805,7 +1805,8 @@ function chatRules(q, t, cfg, mats, lang) {
     }
     const deny = need(); if (deny) return deny;
     switch (m + ' ' + path) {
-      case 'GET /api/admin/safety': return need() || J(200, {ok:true, alerts:safety(), now:now(), camera:{last_seen:now() - 20e3, working:true}});
+      case 'GET /api/admin/seats': return need() || J(200, {ok:true, now:now(), updated_at:now() - 8e3, session:true, students:NAMES.map((s, i) => { const c = i % 5, r = i < 5 ? 0 : 1; return {id:s[0], name:s[1], door:![4, 8].includes(i), taken:![6, 8].includes(i), box:[.03 + c * .19 + .01 * r, .12 + r * .45, .2 + c * .19 + .01 * r, .45 + r * .45]}; })});
+      case 'GET /api/admin/safety': return need() || J(200, {ok:true, alerts:safety(), now:now(), camera:{last_seen:now() - 20e3, working:true, violence:true}});
       case 'POST /api/admin/safety/alert': { if (!D.admin) return need(); const l = safety(), id = Math.max(0, ...l.map(a => a.id)) + 1; safety([{id, ts:now(), label:b.label, confidence:b.confidence, duration_ms:b.duration_ms, source:'web', ack_at:null, note:null}, ...l].slice(0, 50)); return J(200, {ok:true, id}); }
       case 'POST /api/admin/safety/ack': { if (!D.admin) return need(); const l = safety().map(a => a.id === b.id && !a.ack_at ? {...a, ack_at:now(), note:b.verdict === 'nham' ? 'Báo nhầm' : 'Đã xử lý'} : a); safety(l); return J(200, {ok:true, alerts:l}); }
       case 'GET /api/admin/status': return J(200, {ok:true, device:{online:true, updated_at:now()}, controls:{...D.ctl, attendance_session_id:D.sessions.find(s => !s.ended_at)?.id || null}, pending:0, safety_open:safety().filter(a => !a.ack_at).length});
@@ -1839,7 +1840,7 @@ function chatRules(q, t, cfg, mats, lang) {
     return J(404, {ok:false, error:'Không tìm thấy API (demo)'});
   };
   window.confirm = () => true;
-  window.SCAI_DEMO = {fire(on) { D.fire = on ? 1 : 0; }};
+  window.SCAI_DEMO = {fire(on) { D.fire = on ? 1 : 0; }, openSession() { const id = uuid(); D.sessions.unshift({id, class_date:today(), started_at:now(), ended_at:null}); D.presence[id] = []; }};
 })();
 </script>
 <script>(() => {

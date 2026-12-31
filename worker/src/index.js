@@ -483,16 +483,36 @@ async function recordSafetyAlert(env,eventId,label,confidence,duration,source){
 async function safetyList(env){
   const alerts=(await env.DB.prepare('SELECT id,ts,label,confidence,duration_ms,source,ack_at,note FROM safety_alerts ORDER BY ts DESC LIMIT 50').all()).results||[];
   const open=await env.DB.prepare('SELECT COUNT(*) AS n FROM safety_alerts WHERE ack_at IS NULL').first();
-  const cam=await env.DB.prepare('SELECT last_seen,working FROM safety_camera WHERE id=1').first();
-  return respond({ok:true,alerts,open:open?.n||0,now:now(),camera:cam?{last_seen:cam.last_seen,working:!!cam.working}:null});
+  const cam=await env.DB.prepare('SELECT last_seen,working,violence FROM safety_camera WHERE id=1').first();
+  return respond({ok:true,alerts,open:open?.n||0,now:now(),camera:cam?{last_seen:cam.last_seen,working:!!cam.working,violence:!!cam.violence}:null});
 }
 // Chương trình camera IP báo mỗi phút là còn chạy, để web không im lặng khi camera đã hỏng
 async function safetyHeartbeat(request,env){
   if(!sameOrigin(request))return error(403,'Nguồn gửi không hợp lệ');
   const b=await parseBody(request);
-  if(typeof b.working!=='boolean')return error(400,'Trạng thái không hợp lệ');
-  await env.DB.prepare('INSERT INTO safety_camera(id,last_seen,working) VALUES(1,?,?) ON CONFLICT(id) DO UPDATE SET last_seen=excluded.last_seen,working=excluded.working').bind(now(),b.working?1:0).run();
+  if(typeof b.working!=='boolean'||typeof b.violence!=='boolean')return error(400,'Trạng thái không hợp lệ');
+  await env.DB.prepare('INSERT INTO safety_camera(id,last_seen,working,violence) VALUES(1,?,?,?) ON CONFLICT(id) DO UPDATE SET last_seen=excluded.last_seen,working=excluded.working,violence=excluded.violence').bind(now(),b.working?1:0,b.violence?1:0).run();
   return respond({ok:true});
+}
+// Camera trong lớp: ô nào có người ngồi. Đối chiếu với nhận diện ở cửa (Camera AI OhStem/RFID) của phiên đang mở.
+async function seatsSave(request,env){
+  if(!sameOrigin(request))return error(403,'Nguồn gửi không hợp lệ');
+  const b=await parseBody(request), seen=new Set(), seats=[];
+  if(!Array.isArray(b.seats)||!b.seats.length||b.seats.length>60)return error(400,'Danh sách chỗ ngồi không hợp lệ');
+  for(const s of b.seats){
+    const label=normalizeLabel(s?.label), box=Array.isArray(s?.box)&&s.box.length===4?s.box.map(v=>num(v,0,1)):[];
+    if(!STUDENT_IDS.has(label)||seen.has(label)||box.length!==4||box.includes(null)||box[0]>=box[2]||box[1]>=box[3]||typeof s.taken!=='boolean')return error(400,'Chỗ ngồi không hợp lệ: '+(label||'?'));
+    seen.add(label); seats.push({label,box:box.map(v=>Math.round(v*1000)/1000),taken:s.taken});
+  }
+  await env.DB.prepare('INSERT INTO seat_state(id,updated_at,seats_json) VALUES(1,?,?) ON CONFLICT(id) DO UPDATE SET updated_at=excluded.updated_at,seats_json=excluded.seats_json').bind(now(),JSON.stringify(seats)).run();
+  return respond({ok:true});
+}
+async function seatsGet(env){
+  const row=await env.DB.prepare('SELECT updated_at,seats_json FROM seat_state WHERE id=1').first(), active=await openSession(env);
+  // Điểm danh do chính camera chỗ ngồi gửi (web-seat-…) không được tính là đã qua cửa
+  const door=active?new Set(((await env.DB.prepare("SELECT DISTINCT student_id FROM attendance_events WHERE session_id=? AND eligible=1 AND event_id NOT LIKE 'web-seat-%'").bind(active.id).all()).results||[]).map(r=>r.student_id)):new Set();
+  const seats=new Map(row?JSON.parse(row.seats_json).map(s=>[s.label,s]):[]);
+  return respond({ok:true,now:now(),updated_at:row?.updated_at??null,session:!!active,students:CLASS.map(([id,name])=>({id,name,door:door.has(id),box:seats.get(id)?.box??null,taken:seats.get(id)?.taken??null}))});
 }
 async function safetyAck(request,env){
   if(!sameOrigin(request))return error(403,'Nguồn gửi không hợp lệ');
@@ -656,6 +676,8 @@ export default {
       if (method === 'POST' && url.pathname === '/api/admin/ai-attendance') return await aiAttendance(request, env);
       if (method === 'GET' && url.pathname === '/api/admin/safety') return await safetyList(env);
       if (method === 'POST' && url.pathname === '/api/admin/safety/alert') return await safetyAlert(request, env);
+      if (method === 'GET' && url.pathname === '/api/admin/seats') return await seatsGet(env);
+      if (method === 'POST' && url.pathname === '/api/admin/seats') return await seatsSave(request, env);
       if (method === 'POST' && url.pathname === '/api/admin/safety/heartbeat') return await safetyHeartbeat(request, env);
       if (method === 'POST' && url.pathname === '/api/admin/safety/ack') return await safetyAck(request, env);
       if (method === 'POST' && url.pathname === '/api/admin/command') {

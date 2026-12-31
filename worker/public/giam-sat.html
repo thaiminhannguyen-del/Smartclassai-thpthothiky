@@ -7,12 +7,12 @@
   <meta name="theme-color" content="#0a1433">
   <title>Giám sát an toàn | SMART CLASS AI</title>
   <link rel="icon" type="image/png" href="./icons/favicon-scai-v2.png">
-  <link rel="stylesheet" href="./giam-sat.css?v=ai2">
+  <link rel="stylesheet" href="./giam-sat.css?v=ai3">
   <script>try{const t=localStorage.getItem('scai-theme');if(t)document.documentElement.dataset.theme=t}catch{}</script>
   <!-- TensorFlow.js: mô hình chạy NGAY TRÊN MÁY NÀY, ảnh camera không gửi lên Internet. -->
   <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/dist/tf.min.js" defer></script>
-  <script src="./giam-sat-logic.js?v=ai2" defer></script>
-  <script src="./giam-sat.js?v=ai2" defer></script>
+  <script src="./giam-sat-logic.js?v=ai3" defer></script>
+  <script src="./giam-sat.js?v=ai3" defer></script>
 </head>
 <body>
   <header class="gs-top"><div>
@@ -22,7 +22,7 @@
   </div></header>
   <div class="gs-hero"><div>
     <h1>Giám sát an toàn</h1>
-    <p>Camera AI báo khi nghi có xô xát để giáo viên đến kiểm tra. AI có thể báo nhầm hoặc bỏ sót, nên thầy cô luôn là người quyết định.</p>
+    <p>Camera ở cửa điểm danh. Camera trong lớp xem chỗ ngồi và báo khi nghi có xô xát. AI có thể sai, nên thầy cô luôn là người quyết định.</p>
   </div></div>
 
   <main class="gs-main">
@@ -35,7 +35,8 @@
     <div id="gs-app" class="gs-stack" hidden>
       <div class="gs-tabs">
         <button type="button" class="gs-tab" data-mode="violence">Phát hiện bạo lực</button>
-        <button type="button" class="gs-tab" data-mode="attendance">Điểm danh khuôn mặt</button>
+        <button type="button" class="gs-tab" data-mode="seats">Vị trí trong lớp</button>
+        <button type="button" class="gs-tab" data-mode="attendance">Webcam dự phòng</button>
       </div>
 
       <section class="gs-nums" data-only="violence" aria-label="50 cảnh báo gần nhất">
@@ -44,18 +45,30 @@
         <div><b id="gs-n-bad">0</b>báo nhầm</div>
       </section>
 
-      <section class="gs-card" data-only="violence">
-        <h2>Camera IP của lớp</h2>
-        <p id="gs-cam" class="gs-cam" role="status">Đang kiểm tra…</p>
-        <details><summary>Cách nối camera IP</summary>
+      <section class="gs-card" data-only="violence seats">
+        <h2>Hai camera của lớp</h2>
+        <div class="gs-cams">
+          <div><h3>Cửa lớp: Camera AI OhStem</h3><p class="gs-small">Nhận diện khuôn mặt để điểm danh</p><p id="gs-door" class="gs-cam" role="status">Đang kiểm tra…</p></div>
+          <div><h3>Trong lớp: camera IP</h3><p class="gs-small">Phát hiện bạo lực và xem chỗ ngồi</p><p id="gs-cam" class="gs-cam" role="status">Đang kiểm tra…</p></div>
+        </div>
+        <details><summary>Cách nối camera trong lớp</summary>
           <ol class="gs-steps">
-            <li>Bật <b>RTSP</b> trong ứng dụng của camera và lấy link xem. Mỗi hãng có một dạng link riêng. Laptop và camera dùng chung mạng Wi-Fi.</li>
-            <li>Trên laptop, cài Python rồi chạy lệnh: <code>pip install tensorflow tf_keras opencv-python</code></li>
-            <li>Mở thư mục <code>ai_training</code> và chạy, thay phần trong ngoặc nhọn:<pre id="gs-cmd"></pre><button type="button" class="gs-btn gs-btn-ghost" id="gs-copy">Chép lệnh</button></li>
-            <li>Nhập mật khẩu quản trị khi được hỏi. Sau khoảng một phút, ô trên sẽ báo camera đang giám sát.</li>
+            <li>Đặt camera cao, phía trước lớp, thấy hết các bàn. Bật <b>RTSP</b> trong ứng dụng của camera và lấy link xem. Laptop và camera dùng chung mạng Wi-Fi.</li>
+            <li>Trên laptop, cài Python rồi chạy: <pre>pip install tensorflow tf_keras opencv-python ultralytics</pre></li>
+            <li>Mở thư mục <code>ai_training</code>, vẽ ô chỗ ngồi cho từng em (chỉ làm một lần):<pre id="gs-cmd1"></pre></li>
+            <li>Mỗi buổi học, mở phiên điểm danh rồi chạy:<pre id="gs-cmd"></pre><button type="button" class="gs-btn gs-btn-ghost" id="gs-copy">Chép lệnh</button></li>
           </ol>
-          <p class="gs-small">Link camera có mật khẩu, chỉ gõ trên laptop và không dán lên trang này. Laptop phải bật suốt giờ giám sát.</p>
+          <p class="gs-small">Thay phần trong ngoặc nhọn. Chưa huấn luyện mô hình bạo lực thì bỏ phần --model, camera vẫn xem được chỗ ngồi. Link camera có mật khẩu, chỉ gõ trên laptop và không dán lên trang này.</p>
         </details>
+      </section>
+
+      <section class="gs-card" data-only="seats">
+        <h2>Sơ đồ chỗ ngồi</h2>
+        <p id="gs-seat-note" role="status">Đang tải…</p>
+        <div id="gs-map" class="gs-map" role="img" aria-label="Sơ đồ chỗ ngồi theo góc nhìn camera"></div>
+        <ul class="gs-key"><li class="ok">Đã qua cửa, đang ngồi</li><li class="warn">Có người ngồi, chưa qua cửa</li><li class="away">Đã qua cửa, chỗ trống</li><li>Chỗ trống, chưa qua cửa</li></ul>
+        <div id="gs-check"></div>
+        <p class="gs-small">Camera trong lớp chỉ biết ô nào có người, không biết người đó là ai. Em ngồi nhầm chỗ sẽ bị ghi theo tên của ô, nên hãy kiểm tra các ô màu vàng.</p>
       </section>
 
       <div class="gs-grid">
@@ -78,7 +91,7 @@
           <p class="gs-small">Không dùng cảnh báo AI làm bằng chứng để kỷ luật học sinh.</p>
         </section>
 
-        <section class="gs-card">
+        <section class="gs-card" data-only="violence attendance">
           <h2 id="gs-cam-title">Camera</h2>
           <p class="gs-small" data-only="violence">Dùng khi chưa có camera IP: chạy AI ngay trong trình duyệt bằng webcam.</p>
           <div class="gs-video-wrap">
@@ -102,7 +115,7 @@
           <ul id="gs-roster" class="gs-roster"></ul>
         </section>
 
-        <section class="gs-card">
+        <section class="gs-card" data-only="violence attendance">
           <h2 id="gs-panel-title">Mô hình</h2>
           <label class="gs-field"><span>Link mô hình</span>
             <input id="gs-model-url" type="text" inputmode="url" placeholder="./models/bao-luc/" autocomplete="off" spellcheck="false">
@@ -121,7 +134,7 @@
 
         <section class="gs-card">
           <h2>Quyền riêng tư</h2>
-          <p>Hình camera chỉ được xử lý trên máy tính của giáo viên. Hệ thống không ghi hình, không gửi ảnh lên máy chủ và không lưu tên học sinh trong cảnh báo bạo lực.</p>
+          <p>Hình camera chỉ được xử lý trên máy tính của giáo viên. Hệ thống không ghi hình, không gửi ảnh lên máy chủ, không ghi tên học sinh trong cảnh báo bạo lực và chỉ giữ sơ đồ chỗ ngồi mới nhất.</p>
           <p>Trước khi dùng thật cần nhà trường cho phép, phụ huynh và học sinh đồng ý, và có bảng báo khu vực có camera. Không đặt ở nhà vệ sinh hay phòng thay đồ.</p>
           <details><summary>Các loại camera dùng được</summary><p>Webcam máy tính, webcam USB và điện thoại làm webcam dùng được ngay. Camera IP nên chạy bằng chương trình trên laptop như hướng dẫn ở trên. Nếu muốn chạy trong trình duyệt thì đi qua camera ảo của OBS Studio. Đặt camera cao, nhìn bao quát, giống góc đã quay dữ liệu huấn luyện.</p></details>
         </section>

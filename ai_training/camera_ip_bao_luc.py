@@ -217,13 +217,13 @@ class Website:
         return None
 
 
-    def start_heartbeat(self, working):
+    def start_heartbeat(self, working, violence=True):
         """Mỗi phút báo web là chương trình còn chạy; working() = camera có hình và AI đang xử lý."""
         def run():
             time.sleep(5)
             while True:
                 try:
-                    self._post("/api/admin/safety/heartbeat", {"working": bool(working())})
+                    self._post("/api/admin/safety/heartbeat", {"working": bool(working()), "violence": violence})
                 except urllib.error.HTTPError as e:
                     if e.code == 401:
                         try:

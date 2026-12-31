@@ -26,15 +26,24 @@ ck((await api('/api/admin/ai-attendance','POST',{event_id:'abcdef1',label:'chi_k
 // ---- trạng thái camera IP
 ck((await api('/api/admin/safety')).body.camera===null,'chưa có camera IP');
 ck((await api('/api/admin/safety/heartbeat','POST',{working:'x'})).status===400,'trạng thái sai');
-ck((await api('/api/admin/safety/heartbeat','POST',{working:true},{origin:'https://evil.example'})).status===403,'chặn trang lạ');
-ck((await api('/api/admin/safety/heartbeat','POST',{working:true})).status===200,'camera IP báo còn chạy');
-{const s=(await api('/api/admin/safety')).body;ck(s.camera.working===true&&s.camera.last_seen===clock&&s.now===clock,'đọc trạng thái');}
-await api('/api/admin/safety/heartbeat','POST',{working:false});ck((await api('/api/admin/safety')).body.camera.working===false,'mất tín hiệu camera');
+ck((await api('/api/admin/safety/heartbeat','POST',{working:true,violence:true},{origin:'https://evil.example'})).status===403,'chặn trang lạ');
+ck((await api('/api/admin/safety/heartbeat','POST',{working:true,violence:true})).status===200,'camera IP báo còn chạy');
+{const s=(await api('/api/admin/safety')).body;ck(s.camera.working===true&&s.camera.violence===true&&s.camera.last_seen===clock&&s.now===clock,'đọc trạng thái');}
+await api('/api/admin/safety/heartbeat','POST',{working:false,violence:false});ck((await api('/api/admin/safety')).body.camera.working===false,'mất tín hiệu camera');
 // ---- điểm danh
 ck((await api('/api/admin/ai-attendance','POST',{event_id:'abcdef1',label:'chi_kien',confidence:99})).status===409,'chưa mở phiên → 409');
 const sid='11111111-2222-4333-8444-555555555555';
 ck((await api('/api/admin/attendance-session','POST',{session_id:sid,action:'start'})).status===200,'mở phiên');
 r=await api('/api/admin/ai-attendance','POST',{event_id:'evt-0001',label:'chi_kien',confidence:96.5});
+// ---- sơ đồ chỗ ngồi, đối chiếu cửa với chỗ ngồi
+{const seat=(label,taken,box=[0,0,.2,.2])=>({label,box,taken}),post=(b,o)=>api('/api/admin/seats','POST',b,o);
+ck((await api('/api/admin/seats')).body.updated_at===null,'chưa có sơ đồ');
+ck((await post({seats:[seat('chi_kien',true)]},{origin:'https://evil.example'})).status===403,'chỗ ngồi: chặn trang lạ');
+for(const b of [{},{seats:[]},{seats:[seat('nguoi_la',true)]},{seats:[seat('chi_kien',true),seat('chi_kien',true)]},{seats:[seat('chi_kien',true,[.5,0,.2,.2])]},{seats:[seat('chi_kien',true,[0,0,2,1])]},{seats:[seat('chi_kien','co')]}])ck((await post(b)).status===400,'chỗ ngồi sai dữ liệu');
+ck((await post({seats:[seat('chi_kien',true),seat('hao_nam',true),seat('the_phat',false)]})).status===200,'lưu sơ đồ');
+const g=(await api('/api/admin/seats')).body,by=id=>g.students.find(x=>x.id===id);
+ck(g.session&&g.students.length===10&&by('chi_kien').door&&by('chi_kien').taken,'qua cửa và đang ngồi');
+ck(!by('hao_nam').door&&by('hao_nam').taken&&by('the_phat').taken===false&&by('gia_hung').box===null,'chưa qua cửa, chỗ trống, chưa vẽ ô');}
 ck(r.status===200&&r.body.accepted&&r.body.present===1,'ghi có mặt chi_kien');
 r=await api('/api/admin/ai-attendance','POST',{event_id:'evt-0002',label:'chi_kien',confidence:97});
 ck(r.body.present===1,'không đếm trùng');

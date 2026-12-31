@@ -23,4 +23,4 @@ test_browser.py: NOT RUN (khong co Playwright Python). Cloudflare that: NOT TEST
 
 AI (14/12/2026): PASS 68 assertions tests/test_ai.mjs (SQLite). Browser test with Chromium fake camera + tiny test model: attendance marked, violence alert raised and acknowledged. scai_train.py smoke-tested on synthetic videos (TF 2.19 CPU); TF.js export matches Keras output. Real camera / real students / Colab GPU / Cloudflare: NOT TESTED.
 
-31/12/2026 - Giam sat an toan (camera IP), Node 22 + SQLite: PASS 78 test_ai; PASS 15 test_safety_browser (camera gia Chromium + mo hinh thu, phan gui web cua camera_ip_bao_luc.py); 3262 test_worker; 74 test_v6; 97 test_lms; 39 test_lms_browser. Camera IP that, mo hinh da huan luyen, Cloudflare that: NOT TESTED.
+31/12/2026 - Giam sat an toan (camera IP), Node 22 + SQLite: PASS 90 test_ai; PASS 18 test_safety_browser (camera gia Chromium + mo hinh thu, phan gui web cua camera_ip_bao_luc.py); 3262 test_worker; 74 test_v6; 97 test_lms; 39 test_lms_browser. Camera IP that, mo hinh da huan luyen, Cloudflare that: NOT TESTED.

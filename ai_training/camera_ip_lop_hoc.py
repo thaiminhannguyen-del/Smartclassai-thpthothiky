@@ -140,6 +140,21 @@ class ClassSite(base.Website):
                 return self.get("/api/admin/attendance")
             raise
 
+    def send_seats(self, seats, taken):
+        body = {"seats": [{"label": s["label"], "box": list(s["box"]), "taken": s["label"] in taken} for s in seats]}
+        try:
+            try:
+                self._post("/api/admin/seats", body)
+            except urllib.error.HTTPError as e:
+                if e.code != 401:
+                    raise
+                self.login()
+                self._post("/api/admin/seats", body)
+        except urllib.error.HTTPError as e:
+            print("⚠ Web không nhận sơ đồ chỗ ngồi:", e.code, e.read()[:200].decode("utf-8", "replace"))
+        except (SystemExit, Exception) as e:
+            print("⚠ Chưa gửi được sơ đồ chỗ ngồi:", e)
+
     def mark(self, label, confidence):
         body = {"event_id": "seat-" + uuid.uuid4().hex[:16], "label": label, "confidence": confidence}
         try:
@@ -234,8 +249,9 @@ def main(argv=None):
 
     cam = base.Camera(args.camera)
     last_ai = [0.0]
-    if site and vio:
-        site.start_heartbeat(lambda: time.time() - last_ai[0] < 10)
+    if site:
+        site.start_heartbeat(lambda: time.time() - last_ai[0] < 10, violence=bool(vio))
+    last_seat_send, last_taken = 0.0, None
     session_id, sent, roster, last_poll = None, set(), {}, 0.0
     last_seat_t, last_print, alarm_until = 0.0, 0.0, 0.0
     taken, persons = set(), []
@@ -266,6 +282,11 @@ def main(argv=None):
                 last_seat_t = t
                 persons = people(frame)
                 taken, stable = tracker.update(persons, t)
+                last_ai[0] = time.time()
+                # sơ đồ chỗ ngồi trên web: gửi khi có thay đổi (cách nhau ≥ 10 giây) hoặc mỗi phút
+                if site and t - last_seat_send >= (60 if taken == last_taken else 10):
+                    last_seat_send, last_taken = t, set(taken)
+                    threading.Thread(target=site.send_seats, args=(seats, set(taken)), daemon=True).start()
                 for label, conf in stable:
                     if label in sent:
                         continue
