@@ -1,6 +1,7 @@
 D = {
 "Giới thiệu":"About","Tổng quan":"Overview","Sĩ số":"Attendance","Giám sát":"Monitor","Sơ đồ lớp":"Room map","Thiết bị":"Devices","Biểu đồ":"Charts","Cảnh báo":"Alerts","Điện năng":"Energy","Học liệu":"Materials","Sơ tán":"Evacuation","Cài đặt":"Settings",
 "Cảnh báo & nhật ký":"Alerts & log","Các khu vực":"Sections","Điều hướng ứng dụng":"App navigation","Cài SCAI":"Install SCAI","Mở cài đặt":"Open settings",
+"Học tập":"Study","Bạn là ai?":"Who are you?","Chọn vai trò để đăng nhập.":"Choose your role to log in.","Học sinh":"Student","Giáo viên":"Teacher","Xem bài, làm bài và hỏi giáo viên khi ở nhà":"Review lessons, do homework and ask your teacher from home","Giao bài, xem lớp cần giúp gì, điều khiển lớp":"Set homework, see where the class needs help, control the room","Xem trang lớp, không đăng nhập":"View the class page without logging in",
 "Đăng nhập":"Log in","Đăng xuất":"Log out","Chưa kết nối":"Not connected","YOLO UNO Online":"YOLO UNO Online","YOLO UNO Offline":"YOLO UNO Offline",
 "BẢN XEM TRƯỚC – CHẾ ĐỘ DEMO: mọi số đo, học sinh (tên giả) và thiết bị đều là mô phỏng, không phải dữ liệu thật. Đăng nhập bằng mật khẩu bất kỳ.":"PREVIEW – DEMO MODE: all readings, students (fake names) and devices are simulated, not real data. Log in with any password.",
 "Mô phỏng sự cố cháy":"Simulate a fire","Tắt mô phỏng cháy":"Stop fire simulation",

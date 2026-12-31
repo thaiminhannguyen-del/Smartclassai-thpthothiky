@@ -13,11 +13,34 @@
   <link rel="icon" type="image/png" sizes="192x192" href="./icons/favicon-scai-v2.png">
   <link rel="stylesheet" href="./styles.css?v=scai-v2">
   <link rel="stylesheet" href="./v6.css?v=scai-v6">
-  <link rel="stylesheet" href="./theme.css?v=scai-v6-blue">
-  <script src="./i18n.js?v=scai-v6-i18n"></script>
+  <link rel="stylesheet" href="./theme.css?v=scai-v6-lms">
+  <script src="./i18n.js?v=scai-v6-lms"></script>
   <title>SMART CLASS AI | Tổng quan</title>
 </head>
 <body>
+  <div id="role-gate" role="dialog" aria-modal="true" aria-labelledby="role-gate-title" hidden>
+    <div>
+      <img src="./icons/logo-original.png" width="64" height="64" alt="">
+      <h2 id="role-gate-title">Bạn là ai?</h2>
+      <p>Chọn vai trò để đăng nhập.</p>
+      <a href="./hoc-tap#vao-hoc-sinh"><b>Học sinh</b><span>Xem bài, làm bài và hỏi giáo viên khi ở nhà</span></a>
+      <a href="./hoc-tap#vao-giao-vien"><b>Giáo viên</b><span>Giao bài, xem lớp cần giúp gì, điều khiển lớp</span></a>
+      <button type="button" id="role-gate-skip">Xem trang lớp, không đăng nhập</button>
+    </div>
+  </div>
+  <script>
+    // Chỉ hiện khi mở trang lần đầu trong phiên; link tới một mục cụ thể thì vào thẳng mục đó
+    (() => {
+      const g = document.getElementById('role-gate'), KEY = 'scai-gate';
+      let seen = false; try { seen = !!sessionStorage.getItem(KEY); } catch {}
+      if (seen || location.hash.length > 1) return;
+      const close = () => { g.hidden = true; document.body.classList.remove('gate-open'); try { sessionStorage.setItem(KEY, '1'); } catch {} };
+      g.hidden = false; document.body.classList.add('gate-open');
+      document.getElementById('role-gate-skip').addEventListener('click', close);
+      g.addEventListener('keydown', e => { if (e.key === 'Escape') close(); if (e.key === 'Tab') { const f = [...g.querySelectorAll('a,button')], i = f.indexOf(document.activeElement); if (e.shiftKey ? i <= 0 : i === f.length - 1) { e.preventDefault(); f[e.shiftKey ? f.length - 1 : 0].focus(); } } });
+      g.querySelector('a').focus();
+    })();
+  </script>
   <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
     <symbol id="i-grid" viewBox="0 0 24 24"><rect x="3" y="3" width="8" height="8" rx="2"/><rect x="13" y="3" width="8" height="8" rx="2"/><rect x="3" y="13" width="8" height="8" rx="2"/><rect x="13" y="13" width="8" height="8" rx="2"/></symbol>
     <symbol id="i-people" viewBox="0 0 24 24"><path d="M16 20v-2.3a3.7 3.7 0 0 0-3.7-3.7H5.7A3.7 3.7 0 0 0 2 17.7V20"/><circle cx="9" cy="7" r="3.5"/><path d="M22 20v-2.3a3.7 3.7 0 0 0-3.2-3.65M16.3 3.6a3.5 3.5 0 0 1 0 6.8"/></symbol>
@@ -57,6 +80,7 @@
       <nav class="navigation" aria-label="Các khu vực">
         <button type="button" class="nav-item" data-route="home"><svg class="icon"><use href="#i-home"/></svg><span>Giới thiệu</span></button>
         <button type="button" class="nav-item" data-route="overview"><svg class="icon"><use href="#i-grid"/></svg><span>Tổng quan</span></button>
+        <a class="nav-item" href="./hoc-tap"><svg class="icon"><use href="#i-book"/></svg><span>Học tập</span></a>
         <button type="button" class="nav-item" data-route="attendance"><svg class="icon"><use href="#i-people"/></svg><span>Sĩ số</span></button>
         <button type="button" class="nav-item" data-route="monitor"><svg class="icon"><use href="#i-camera"/></svg><span>Giám sát</span></button>
         <button type="button" class="nav-item" data-route="room"><svg class="icon"><use href="#i-map"/></svg><span>Sơ đồ lớp</span></button>

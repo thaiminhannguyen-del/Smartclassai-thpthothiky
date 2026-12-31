@@ -694,3 +694,16 @@ html[data-palette="navy"] .scai-chat-sugg button{flex:none;border:1.5px solid #9
 html[data-palette="navy"]{--bar-1:#0b1640;--bar-2:#1e3a8a;--hero-1:#060c24;--hero-2:#0f1f57;--hero-3:#1e3a8a}
 html[data-theme="dark"][data-palette="navy"]{--bar-1:#060c24;--bar-2:#13286b;--hero-1:#040818;--hero-2:#0b1640;--hero-3:#172554}
 html[data-palette="navy"] .sidebar{box-shadow:0 2px 14px rgba(11,22,64,.35)}
+
+/* Cổng chọn vai trò khi vào web */
+a.nav-item{display:flex;align-items:center;justify-content:center;text-decoration:none}
+#role-gate{position:fixed;inset:0;z-index:1000;overflow:auto;display:grid;place-items:center;padding:24px 16px;color:#fff;background:radial-gradient(600px 360px at 90% 0,#3b82f6,transparent 70%),linear-gradient(150deg,#0a1433,#1e3a8a 60%,#2563eb)}
+#role-gate[hidden]{display:none}.gate-open{overflow:hidden}
+#role-gate>div{width:min(460px,100%);display:grid;gap:14px}
+#role-gate img{border-radius:16px;background:#fff}
+#role-gate h2{margin:0;font-size:clamp(32px,9vw,44px);line-height:1.1;font-weight:900;color:#fff}
+#role-gate p{margin:0 0 6px;color:#d7e4ff}
+#role-gate a{display:grid;gap:2px;padding:18px 20px;border-radius:18px;background:#fff;color:#0b1b3a;text-decoration:none}
+#role-gate a+a{background:#f0c35a}#role-gate a b{font-size:22px;font-weight:900}#role-gate a span{font-size:15px}
+#role-gate button{min-height:48px;border:1.5px solid #ffffff80;border-radius:14px;background:#ffffff1f;color:#fff;font-weight:700;font-size:16px}
+#role-gate :focus-visible{outline:3px solid #fff;outline-offset:3px}

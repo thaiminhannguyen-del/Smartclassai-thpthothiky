@@ -7,7 +7,9 @@
   const hourVN = ms => { const d = new Date(ms + 7 * 3600e3); return d.getUTCHours() + d.getUTCMinutes() / 60; };
   const uuid = () => 'xxxxxxxx-xxxx-4xxx-8xxx-xxxxxxxxxxxx'.replace(/x/g, () => (Math.random() * 16 | 0).toString(16));
   const SET_DEF = {light_threshold:30,fan_temp_threshold:30,co2_warn:1000,noise_yellow:55,noise_red:70,smoke_threshold:40,temp_rise:2,temp_good_min:25,temp_good_max:30,light_good:40,w_temp:25,w_light:25,w_co2:25,w_noise:25,light_watts:160,fan_watts:120,ac_temp_threshold:33,ac_watts:1000,price:2000,session_hours:8};
-  const D = {admin:false, settings:{...SET_DEF}, fire:0,
+  // Đăng nhập giáo viên ở trang Học tập (demo) cũng mở quyền điều khiển, giống web thật
+  const adm = v => { try { if (v === undefined) return sessionStorage.getItem('scai-demo-admin') === '1'; sessionStorage.setItem('scai-demo-admin', v ? '1' : ''); if (!v) sessionStorage.removeItem('scai-demo-role'); } catch { return false; } };
+  const D = {admin:adm(), settings:{...SET_DEF}, fire:0,
     ctl:{system_active:true,light_mode:'auto',light_on:false,fan_mode:'auto',fan_pct:0,ac_mode:'auto',ac_on:false,ac_wired:true,door_open:false,trash_open:false,lcd_text:null,wifi_rssi:-57,camera_receiving:true,attendance_session_id:null},
     cmds:[], log:[], alarms:[{ts:now() - 3 * 86400e3, level:1, reasons:'Khói/gas vượt ngưỡng (đốt nhang thử nghiệm)'}],
     sessions:[], presence:{}, events:{}, materials:[], drills:[], safe:{}};
@@ -120,8 +122,8 @@
       case 'GET /api/public/energy': return J(200, energy(q));
       case 'GET /api/public/materials': return J(200, {ok:true, materials:D.materials});
       case 'POST /api/public/chat': { const m = String(b.message || '').trim(); if (!m) return J(400, {ok:false, error:'Thiếu câu hỏi'}); return J(200, {ok:true, source:'demo', reply:chatRules(m.slice(0, 500), status(), {...SET_DEF, ...D.settings}, D.materials.slice(0, 5), b.lang === 'en' ? 'en' : 'vi')}); }
-      case 'POST /api/auth/login': D.admin = true; return J(200, {ok:true});
-      case 'POST /api/auth/logout': D.admin = false; return J(200, {ok:true});
+      case 'POST /api/auth/login': D.admin = true; adm(true); return J(200, {ok:true});
+      case 'POST /api/auth/logout': D.admin = false; adm(false); return J(200, {ok:true});
       case 'GET /api/auth/session': return J(200, {ok:true, authenticated:D.admin});
     }
     const deny = need(); if (deny) return deny;
