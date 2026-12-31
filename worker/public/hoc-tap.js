@@ -1,6 +1,8 @@
 /* Trang Học tập (đợt 1). Dữ liệu thật lấy từ /api/lms/*; bản demo dùng preview/demo-lms.js thay máy chủ. */
 (() => {
 'use strict';
+// Đã qua trang này thì trang lớp không hỏi lại vai trò
+try{sessionStorage.setItem('scai-gate','1')}catch{}
 const P={home:'M3 11l9-8 9 8v10h-6v-6H9v6H3z',book:'M4 4h7a1 1 0 011 1v15a2 2 0 00-2-2H4zM20 4h-7a1 1 0 00-1 1v15a2 2 0 012-2h6z',pen:'M4 20l1-5L16 4l4 4L9 19zM14 6l4 4',cal:'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4M9 15l2 2 4-4',ask:'M4 5h16v11H10l-5 4v-4H4zM10 9a2 2 0 114 0c0 1-2 1-2 2.500M12 13.500v.1',group:'M8 11a3 3 0 100-6 3 3 0 000 6zM2 20c0-4 3-6 6-6s6 2 6 6M16 5a3 3 0 010 6M17 14c3 0 5 2 5 6',key:'M8 19a4 4 0 100-8 4 4 0 000 8zM11 12l9-9M16 7l3 3',board:'M3 4h18v12H3zM12 16v4M8 20h8M7 12l3-3 2 2 4-4',ok:'M5 12l5 5 9-10'};
 const ic=n=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${P[n]}"/></svg>`;
 const LOGO=window.SCAI_LOGO||'./icons/favicon-scai-v2.png',HOME=window.SCAI_HOME||'./index.html',DEMO=window.LMS_DEMO||null;
