@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="robots" content="noindex">
+  <meta name="theme-color" content="#0a1433">
+  <title>Giám sát an toàn | SMART CLASS AI</title>
+  <link rel="icon" type="image/png" href="./icons/favicon-scai-v2.png">
+  <link rel="stylesheet" href="./giam-sat.css?v=ai2">
+  <script>try{const t=localStorage.getItem('scai-theme');if(t)document.documentElement.dataset.theme=t}catch{}</script>
+  <!-- TensorFlow.js: mô hình chạy NGAY TRÊN MÁY NÀY, ảnh camera không gửi lên Internet. -->
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/dist/tf.min.js" defer></script>
+  <script src="./giam-sat-logic.js?v=ai2" defer></script>
+  <script src="./giam-sat.js?v=ai2" defer></script>
+</head>
+<body>
+  <header class="gs-top"><div>
+    <img src="./icons/favicon-scai-v2.png" width="40" height="40" alt="">
+    <a class="gs-back" href="./#monitor">Về trang lớp</a>
+    <span id="gs-login" class="gs-pill">Đang kiểm tra…</span>
+  </div></header>
+  <div class="gs-hero"><div>
+    <h1>Giám sát an toàn</h1>
+    <p>Camera AI báo khi nghi có xô xát để giáo viên đến kiểm tra. AI có thể báo nhầm hoặc bỏ sót, nên thầy cô luôn là người quyết định.</p>
+  </div></div>
+
+  <main class="gs-main">
+    <section class="gs-card" id="gs-gate" hidden>
+      <h2>Dành cho giáo viên</h2>
+      <p>Đăng nhập để xem camera và cảnh báo của lớp.</p>
+      <p><a class="gs-btn" id="gs-to-login" href="./hoc-tap#vao-giao-vien">Đăng nhập giáo viên</a></p>
+    </section>
+
+    <div id="gs-app" class="gs-stack" hidden>
+      <div class="gs-tabs">
+        <button type="button" class="gs-tab" data-mode="violence">Phát hiện bạo lực</button>
+        <button type="button" class="gs-tab" data-mode="attendance">Điểm danh khuôn mặt</button>
+      </div>
+
+      <section class="gs-nums" data-only="violence" aria-label="50 cảnh báo gần nhất">
+        <div class="wait"><b id="gs-n-open">0</b>chưa kiểm tra</div>
+        <div><b id="gs-n-ok">0</b>đúng, đã xử lý</div>
+        <div><b id="gs-n-bad">0</b>báo nhầm</div>
+      </section>
+
+      <section class="gs-card" data-only="violence">
+        <h2>Camera IP của lớp</h2>
+        <p id="gs-cam" class="gs-cam" role="status">Đang kiểm tra…</p>
+        <details><summary>Cách nối camera IP</summary>
+          <ol class="gs-steps">
+            <li>Bật <b>RTSP</b> trong ứng dụng của camera và lấy link xem. Mỗi hãng có một dạng link riêng. Laptop và camera dùng chung mạng Wi-Fi.</li>
+            <li>Trên laptop, cài Python rồi chạy lệnh: <code>pip install tensorflow tf_keras opencv-python</code></li>
+            <li>Mở thư mục <code>ai_training</code> và chạy, thay phần trong ngoặc nhọn:<pre id="gs-cmd"></pre><button type="button" class="gs-btn gs-btn-ghost" id="gs-copy">Chép lệnh</button></li>
+            <li>Nhập mật khẩu quản trị khi được hỏi. Sau khoảng một phút, ô trên sẽ báo camera đang giám sát.</li>
+          </ol>
+          <p class="gs-small">Link camera có mật khẩu, chỉ gõ trên laptop và không dán lên trang này. Laptop phải bật suốt giờ giám sát.</p>
+        </details>
+      </section>
+
+      <div class="gs-grid">
+        <section class="gs-card" data-only="violence">
+          <h2>Cảnh báo gần đây</h2>
+          <p class="gs-small" id="gs-rate"></p>
+          <p id="gs-alerts-empty">Chưa có cảnh báo nào.</p>
+          <ul id="gs-alerts" class="gs-alerts"></ul>
+        </section>
+
+        <section class="gs-card" data-only="violence">
+          <h2>Khi có cảnh báo</h2>
+          <ol class="gs-steps">
+            <li><b>Đến ngay chỗ xảy ra.</b> Nhìn tận mắt trước khi kết luận.</li>
+            <li><b>Tách các em ra</b> và giữ an toàn cho em bị hại. Cần thêm người thì gọi giám thị hoặc bảo vệ.</li>
+            <li><b>Có người bị thương</b> thì báo y tế trường, trường hợp nặng gọi <a href="tel:115">115</a>.</li>
+            <li><b>Báo giáo viên chủ nhiệm và ban giám hiệu</b> theo quy định của trường. Cần tư vấn bảo vệ trẻ em thì gọi <a href="tel:111">111</a>.</li>
+            <li><b>Quay lại đây xác nhận</b> cảnh báo đúng hay báo nhầm.</li>
+          </ol>
+          <p class="gs-small">Không dùng cảnh báo AI làm bằng chứng để kỷ luật học sinh.</p>
+        </section>
+
+        <section class="gs-card">
+          <h2 id="gs-cam-title">Camera</h2>
+          <p class="gs-small" data-only="violence">Dùng khi chưa có camera IP: chạy AI ngay trong trình duyệt bằng webcam.</p>
+          <div class="gs-video-wrap">
+            <video id="gs-video" playsinline muted></video>
+            <div id="gs-overlay" class="gs-overlay" hidden></div>
+            <p id="gs-video-empty" class="gs-empty">Chưa bật camera</p>
+          </div>
+          <div class="gs-row">
+            <button type="button" id="gs-start" class="gs-btn">Bật camera và AI</button>
+            <button type="button" id="gs-stop" class="gs-btn gs-btn-ghost" disabled>Dừng</button>
+            <button type="button" id="gs-sim" class="gs-btn gs-btn-ghost" data-only="violence">Thử cảnh báo</button>
+          </div>
+          <label class="gs-field">Chọn camera<select id="gs-camera"><option value="">Mặc định</option></select></label>
+          <div id="gs-bars" class="gs-bars"></div>
+          <p class="gs-small">Tốc độ: <span id="gs-fps">chưa chạy</span> khung/giây. Luôn để trang này hiện trên màn hình khi giám sát.</p>
+        </section>
+
+        <section class="gs-card" data-only="attendance">
+          <h2>Phiên điểm danh</h2>
+          <p id="gs-session" class="gs-small">Đang tải…</p>
+          <ul id="gs-roster" class="gs-roster"></ul>
+        </section>
+
+        <section class="gs-card">
+          <h2 id="gs-panel-title">Mô hình</h2>
+          <label class="gs-field"><span>Link mô hình</span>
+            <input id="gs-model-url" type="text" inputmode="url" placeholder="./models/bao-luc/" autocomplete="off" spellcheck="false">
+            <small class="gs-small">Dán link Teachable Machine, hoặc thư mục có model.json và metadata.json. Web chưa kèm sẵn mô hình, nhóm cần tự huấn luyện.</small>
+          </label>
+          <div class="gs-row">
+            <button type="button" id="gs-load" class="gs-btn">Tải mô hình</button>
+            <span id="gs-model-status" class="gs-small" role="status">Chưa tải</span>
+          </div>
+          <label class="gs-field">Ngưỡng tin cậy (%)<input id="gs-threshold" type="number" min="50" max="100" step="1"><small class="gs-small" id="gs-threshold-note"></small></label>
+          <label class="gs-field">Giữ ổn định (giây)<input id="gs-hold" type="number" min="0.5" max="10" step="0.5"></label>
+          <label class="gs-field" id="gs-alert-labels-wrap" hidden>Nhãn gây cảnh báo, cách nhau bởi dấu phẩy
+            <input id="gs-alert-labels" type="text" placeholder="bao_luc" autocapitalize="none">
+          </label>
+        </section>
+
+        <section class="gs-card">
+          <h2>Quyền riêng tư</h2>
+          <p>Hình camera chỉ được xử lý trên máy tính của giáo viên. Hệ thống không ghi hình, không gửi ảnh lên máy chủ và không lưu tên học sinh trong cảnh báo bạo lực.</p>
+          <p>Trước khi dùng thật cần nhà trường cho phép, phụ huynh và học sinh đồng ý, và có bảng báo khu vực có camera. Không đặt ở nhà vệ sinh hay phòng thay đồ.</p>
+          <details><summary>Các loại camera dùng được</summary><p>Webcam máy tính, webcam USB và điện thoại làm webcam dùng được ngay. Camera IP nên chạy bằng chương trình trên laptop như hướng dẫn ở trên. Nếu muốn chạy trong trình duyệt thì đi qua camera ảo của OBS Studio. Đặt camera cao, nhìn bao quát, giống góc đã quay dữ liệu huấn luyện.</p></details>
+        </section>
+      </div>
+
+      <section class="gs-card"><h2>Nhật ký trên máy này</h2><ol id="gs-log" class="gs-log"></ol></section>
+    </div>
+  </main>
+  <div id="gs-alarm" class="gs-alarm" hidden role="alert">
+    <b id="gs-alarm-kind">Nghi có xô xát, bạo lực</b>
+    <span id="gs-alarm-text"></span>
+    <button type="button" id="gs-alarm-close" class="gs-btn">Đã thấy</button>
+  </div>
+</body>
+</html>

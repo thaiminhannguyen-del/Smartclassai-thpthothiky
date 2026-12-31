@@ -125,3 +125,20 @@ Bảo mật: PIN lưu dạng băm; sai 5 lần khóa 15 phút; học sinh tự t
 Giới hạn hiện nay: trang Học tập mới có tiếng Việt; danh sách lớp lấy từ `CLASS` trong `worker/src/index.js`; duyệt "em có đi học" chỉ bỏ gói học bù, không sửa sổ điểm danh gốc; chưa thử trên Cloudflare thật. Gia sư AI, ôn tập, nhận xét và nhóm học chưa làm.
 
 Kiểm thử: `node --experimental-sqlite tests/test_lms.mjs` và `node --experimental-sqlite tests/test_lms_browser.mjs` (cần Playwright). Bản demo cho Netlify: chạy `python3 preview/build_preview.py`, sẽ tạo thêm `preview/hoc-tap.html`.
+
+## AI: điểm danh khuôn mặt và phát hiện bạo lực (thêm tháng 12/2026)
+
+- Trang mới `/giam-sat.html` (nút **Mở Giám sát AI** trong mục Giám sát): chạy mô hình Teachable Machine/Colab bằng TensorFlow.js ngay trên máy giáo viên, chỉ gửi nhãn + độ tin cậy.
+- API mới (cần đăng nhập): `POST /api/admin/ai-attendance`, `GET /api/admin/safety`, `POST /api/admin/safety/alert`, `POST /api/admin/safety/ack`. `/api/admin/status` có thêm `safety_open`.
+- Migration `0006_ai_safety.sql` (chỉ thêm bảng `safety_alerts`).
+- Hướng dẫn huấn luyện + notebook Colab: `ai_training/README_HUAN_LUYEN.md`.
+- Kiểm thử: `node --experimental-sqlite tests/test_ai.mjs`.
+
+### Giám sát bạo lực học đường (cập nhật 31/12/2026)
+- Vào bằng mục **An toàn** trên menu, hoặc `/giam-sat`. Cần tài khoản giáo viên hoặc quản trị; học sinh không vào được.
+- Cảnh báo khi nhãn `bao_luc` trung bình từ 80% trong 2 giây và ít nhất 70% số khung vượt ngưỡng. AI chỉ nghi ngờ, giáo viên kiểm tra rồi bấm **Đúng, đã xử lý** hoặc **Báo nhầm**.
+- Trang đếm số cảnh báo đúng và báo nhầm trong 50 cảnh báo gần nhất. Số này không cho biết vụ việc AI bỏ sót; muốn có độ nhạy phải thử theo bảng trong `ai_training/README_HUAN_LUYEN.md`.
+- Camera chính là **camera IP** (RTSP): laptop chạy `ai_training/camera_ip_bao_luc.py`, gửi cảnh báo và báo còn chạy mỗi phút (migration `0008_safety_camera.sql`). Không dùng Camera AI OhStem, không đổi firmware hay chân nối.
+- **Thử cảnh báo** phát chuỗi điểm số giả qua đúng bộ lọc để kiểm tra chuông và màn hình; trên web thật không ghi vào lịch sử.
+- Chưa kèm mô hình: nhóm phải huấn luyện rồi đặt vào `worker/public/models/bao-luc/` hoặc dán link Teachable Machine.
+- Luôn để trang hiện trên màn hình; trình duyệt chạy chậm hoặc dừng khi trang bị ẩn.

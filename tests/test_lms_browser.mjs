@@ -31,7 +31,7 @@ const gv = await open({viewport: {width: 1200, height: 900}}), hs = await open()
 await hs.goto(REAL + '/'); await has(hs, 'Bạn là ai?'); await shot(hs, 'cong');
 await hs.goto('about:blank'); await hs.goto(REAL + '/#home'); ck(await hs.locator('#role-gate').isVisible(), 'link có #home vẫn hỏi vai trò');
 await gv.goto(REAL + '/'); await tap(gv, 'Xem trang lớp, không đăng nhập'); ck(!await gv.locator('#role-gate').isVisible(), 'đóng cổng');
-await gv.locator('a.nav-item').click(); await has(gv, 'Bạn là ai?'); await gv.locator('[data-go=vao-giao-vien]').click();
+await gv.locator('a.nav-item', {hasText: 'Học tập'}).click(); await has(gv, 'Bạn là ai?'); await gv.locator('[data-go=vao-giao-vien]').click();
 
 /* 2. Quản trị cấp tài khoản, giáo viên đăng nhập */
 await login(gv, 'admin', 'sai-mat-khau'); await gv.locator('.err').waitFor(); ck(await gv.inputValue('#code') === 'admin', 'giữ lại tên đăng nhập');

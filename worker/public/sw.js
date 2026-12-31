@@ -1,6 +1,6 @@
 // V1.1 caches only the public application shell, never API responses or personal data.
-const VERSION = 'scai-v6-lms2';
-const STATIC_FILES = ['./', './index.html', './styles.css?v=scai-v2', './app.js?v=scai-v6', './v6.js?v=scai-v6', './v6.css?v=scai-v6', './theme.css?v=scai-v6-lms', './i18n.js?v=scai-v6-lms', './hoc-tap', './hoc-tap.css?v=1', './hoc-tap.js?v=2', './manifest.webmanifest?v=scai-v2', './icons/icon-192.png?v=scai-v2', './icons/icon-512.png?v=scai-v2', './icons/icon-maskable-512.png?v=scai-v2', './icons/logo-original.png', './icons/favicon-scai-v2.png'];
+const VERSION = 'scai-v6-safe1';
+const STATIC_FILES = ['./', './index.html', './styles.css?v=scai-v2', './app.js?v=scai-v6', './v6.js?v=scai-v6', './v6.css?v=scai-v6', './theme.css?v=scai-v6-lms', './i18n.js?v=scai-v6-lms', './hoc-tap', './hoc-tap.css?v=1', './hoc-tap.js?v=3', './manifest.webmanifest?v=scai-v2', './icons/icon-192.png?v=scai-v2', './icons/icon-512.png?v=scai-v2', './icons/icon-maskable-512.png?v=scai-v2', './icons/logo-original.png', './icons/favicon-scai-v2.png'];
 self.addEventListener('install', event => event.waitUntil(caches.open(VERSION).then(cache => cache.addAll(STATIC_FILES)).then(() => self.skipWaiting())));
 self.addEventListener('activate', event => event.waitUntil(Promise.all([
   caches.keys().then(keys => Promise.all(keys.filter(k => k !== VERSION).map(k => caches.delete(k)))), self.clients.claim()
