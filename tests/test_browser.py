@@ -48,6 +48,7 @@ with sync_playwright() as p:
             route.fulfill(path=str(f),content_type=mimetypes.guess_type(f)[0] or 'application/octet-stream')
         page.route('**/*',asset)
         page.route('**/api/**',api)
+        page.add_init_script("sessionStorage.setItem('scai-gate','1')")
         page.goto('https://lhtm.test/#home',wait_until='domcontentloaded')
         page.wait_for_function("document.querySelector('#connection-label').textContent === 'YOLO UNO Online'")
         ck(page.locator('#reading-temp').inner_text()=='31','reading displayed')

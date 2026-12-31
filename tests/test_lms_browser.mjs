@@ -29,7 +29,7 @@ const login = async (p, code, pass) => { await p.fill('#code', code); await p.fi
 /* 1. Cổng chọn vai trò ở trang chính */
 const gv = await open({viewport: {width: 1200, height: 900}}), hs = await open();
 await hs.goto(REAL + '/'); await has(hs, 'Bạn là ai?'); await shot(hs, 'cong');
-await hs.reload(); ck(await hs.locator('#role-gate').isVisible() === false, 'tải lại mục đang xem thì không hỏi lại');
+await hs.goto('about:blank'); await hs.goto(REAL + '/#home'); ck(await hs.locator('#role-gate').isVisible(), 'link có #home vẫn hỏi vai trò');
 await gv.goto(REAL + '/'); await tap(gv, 'Xem trang lớp, không đăng nhập'); ck(!await gv.locator('#role-gate').isVisible(), 'đóng cổng');
 await gv.locator('a.nav-item').click(); await has(gv, 'Bạn là ai?'); await gv.locator('[data-go=vao-giao-vien]').click();
 
@@ -73,7 +73,7 @@ await gv.reload(); await tap(gv, 'Tổng kết'); await has(gv, 'Nên giảng l�
 await tap(gv, 'Giao bài'); await gv.locator('[data-go^=giao-bai-]').click(); await has(gv, 'Bài viết khi mất mạng');
 await tap(gv, 'Hỏi đáp'); await gv.locator('textarea').fill('Cô trả lời em'); await tap(gv, 'Gửi trả lời'); await has(gv, 'Đã trả lời: Cô trả lời em'); await tap(gv, 'Đồng ý gặp'); await gv.getByRole('button', {name: 'Đồng ý gặp'}).waitFor({state: 'detached'}); await tap(gv, 'Em có đi học'); await gv.getByRole('button', {name: 'Em có đi học'}).waitFor({state: 'detached'}); await shot(gv, 'gv-hoi-dap');
 await tap(gv, 'Trên lớp'); await tap(gv, 'Chọn một em'); await tap(gv, 'Chia 3 nhóm'); await tap(gv, '3 phút'); ck(await gv.locator('.groups .msg').count() === 3, 'chia nhóm'); await shot(gv, 'gv-tren-lop');
-await gv.getByRole('link', {name: 'Điều khiển lớp'}).click(); await gv.waitForFunction(() => document.querySelector('#auth-toggle').textContent === 'Đăng xuất'); ck(true, 'giáo viên điều khiển lớp không cần đăng nhập lần hai');
+await gv.getByRole('link', {name: 'Điều khiển lớp'}).click(); await gv.waitForFunction(() => document.querySelector('#auth-toggle').textContent === 'Đăng xuất'); ck(!await gv.locator('#role-gate').isVisible(), 'giáo viên điều khiển lớp không cần đăng nhập hay chọn vai trò lần hai');
 await hs.reload(); await has(hs, 'Giáo viên: Cô trả lời em'); await has(hs, 'Giáo viên đồng ý'); await tap(hs, 'Học bù'); await has(hs, 'không ghi em vắng');
 await tap(hs, 'Đăng xuất'); await has(hs, 'Bạn là ai?'); ck(await hs.evaluate(() => !Object.keys(localStorage).some(k => k.startsWith('scai-lms-'))), 'thoát thì xóa dữ liệu trên máy');
 await hs.goto(REAL + '/hoc-tap#hoi'); await has(hs, 'Bạn là ai?'); ck(true, 'chưa đăng nhập không vào được');
@@ -87,6 +87,6 @@ const d = await open({colorScheme: 'dark'}); await d.goto(DEMO + '/scai-v6-previ
 for (const t of ['Bài học', 'Bài tập', 'Học bù', 'Hỏi']) { await tap(d, t); await shot(d, 'demo-' + t.replace(/\W/g, '')); }
 await d.fill('#q', 'Câu hỏi từ bản demo'); await tap(d, 'Gửi câu hỏi'); await has(d, 'Câu hỏi từ bản demo'); await tap(d, 'Đăng xuất'); await has(d, 'Bạn là ai?'); await d.locator('[data-go=vao-giao-vien]').click(); await tap(d, 'Đăng nhập'); await has(d, 'Nên giảng lại'); await shot(d, 'demo-gv');
 for (const t of ['Giao bài', 'Hỏi đáp', 'Trên lớp', 'Tài khoản']) { await tap(d, t); await shot(d, 'demo-gv-' + t.replace(/\W/g, '')); }
-await tap(d, 'Hỏi đáp'); await has(d, 'Câu hỏi từ bản demo'); await d.getByRole('link', {name: 'Điều khiển lớp'}).click(); await d.waitForFunction(() => document.querySelector('#auth-toggle').textContent === 'Đăng xuất'); ck(true, 'demo: giáo viên sang trang điều khiển');
+await tap(d, 'Hỏi đáp'); await has(d, 'Câu hỏi từ bản demo'); await d.getByRole('link', {name: 'Điều khiển lớp'}).click(); await d.waitForFunction(() => document.querySelector('#auth-toggle').textContent === 'Đăng xuất'); ck(!await d.locator('#role-gate').isVisible(), 'demo: giáo viên sang trang điều khiển');
 ck(errors.length === 0, errors.join('\n'));
 await browser.close(); s1.close(); s2.close(); console.log('PASS', n, 'LMS browser checks; real Worker code, SQLite only, no Cloudflare.'); process.exit(0);

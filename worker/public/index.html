@@ -29,11 +29,11 @@
     </div>
   </div>
   <script>
-    // Chỉ hiện khi mở trang lần đầu trong phiên; link tới một mục cụ thể thì vào thẳng mục đó
+    // Hiện mỗi khi mở web trong một thẻ mới, kể cả link có sẵn #home, cho tới khi người dùng chọn
     (() => {
       const g = document.getElementById('role-gate'), KEY = 'scai-gate';
       let seen = false; try { seen = !!sessionStorage.getItem(KEY); } catch {}
-      if (seen || location.hash.length > 1) return;
+      if (seen) return;
       const close = () => { g.hidden = true; document.body.classList.remove('gate-open'); try { sessionStorage.setItem(KEY, '1'); } catch {} };
       g.hidden = false; document.body.classList.add('gate-open');
       document.getElementById('role-gate-skip').addEventListener('click', close);
