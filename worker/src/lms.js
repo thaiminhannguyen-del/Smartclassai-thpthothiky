@@ -1,6 +1,7 @@
 /* Học tại nhà, đợt 1: tài khoản học sinh/giáo viên và API /api/lms/*.
    Quyền luôn kiểm tra ở máy chủ. Học sinh chỉ nhận dữ liệu của mình và nội dung chung của lớp;
    đáp án chỉ gửi xuống sau khi em đã nộp bài. */
+import {handleZalo, notify, parentLinks, sentAbsences} from './zalo.js';
 const COOKIE = 'lhtm_user';
 const TTL = {student: 60 * 60e3, teacher: 8 * 3600e3};   // tự đăng xuất khi không dùng
 const LOCK_AFTER = 5, LOCK_MS = 15 * 60e3, IP_FAILS = 40, DAY = 86400e3;
@@ -228,7 +229,7 @@ async function teacherHome(env, ctx, who) {
   const asks = await rows(env.DB.prepare('SELECT id,user_id,visibility,body,created_at,reply FROM lms_asks WHERE hidden=0 ORDER BY (reply IS NOT NULL),id DESC LIMIT 60'));
   const requests = await rows(env.DB.prepare("SELECT id,user_id,kind,body,ref_date,created_at,status,reply FROM lms_requests ORDER BY (status<>'open'),id DESC LIMIT 60"));
   const done = new Set((await rows(env.DB.prepare('SELECT user_id,class_date FROM lms_catchup'))).map(r => r.user_id + r.class_date));
-  const missed = await absences(env, ctx, 14);
+  const missed = await absences(env, ctx, 14), parents = await parentLinks(env), told = await sentAbsences(env);
   const account = u => ({id: u.id, code: u.code, name: u.name, student_id: u.student_id, active: !!u.active, must_change: !!u.must_change, locked: u.locked_until > ctx.now()});
   return ctx.respond({ok: true, me: who, today: ctx.today(), now: ctx.now(), size: students.length,
     lessons: lessons.map(l => {
@@ -243,7 +244,7 @@ async function teacherHome(env, ctx, who) {
     }),
     asks: asks.map(a => ({id: a.id, visibility: a.visibility, body: a.body, created_at: a.created_at, reply: a.reply, name: nameOf.get(a.user_id) || ''})),
     requests: requests.map(({user_id, ...r}) => ({...r, name: nameOf.get(user_id) || ''})),
-    absences: students.flatMap(u => missed(u).map(d => ({name: u.name, class_date: d, done: done.has(u.id + d)}))).sort((a, b) => b.class_date.localeCompare(a.class_date)),
+    absences: students.flatMap(u => missed(u).map(d => ({name: u.name, student_id: u.student_id, class_date: d, done: done.has(u.id + d), parent: parents.has(u.student_id), told: told.has(`absent:${u.student_id}:${d}`)}))).sort((a, b) => b.class_date.localeCompare(a.class_date)),
     roster: ctx.CLASS.map(([sid, name]) => { const u = users.find(x => x.student_id === sid); return {student_id: sid, name, account: u ? account(u) : null}; }),
     teachers: who.role === 'admin' ? users.filter(u => u.role === 'teacher').map(account) : null});
 }
@@ -265,6 +266,8 @@ async function teacherPost(path, env, ctx, who, b) {
       if (!qs.length && b.essay !== true) return error(400, 'Thêm ít nhất một câu trắc nghiệm hoặc phần tự luận');
       if (!Number.isInteger(b.due_at) || b.due_at < t || b.due_at > t + 366 * DAY) return error(400, 'Hạn nộp phải ở sau thời điểm hiện tại');
       await env.DB.prepare('INSERT INTO lms_assignments(class_date,subject,title,instructions,due_at,questions_json,essay,created_by,created_at) VALUES(?,?,?,?,?,?,?,?,?)').bind(date, subject, title, text(b.instructions, 2000), b.due_at, JSON.stringify(qs), b.essay === true ? 1 : 0, by, t).run();
+      const vn = new Date(b.due_at + 7 * 3600e3).toISOString();
+      await notify(env, 'students', `Smart Class AI: có bài tập mới, ${subject}: ${title}. Hạn nộp ${vn.slice(11, 16)} ngày ${vn.slice(8, 10)}/${vn.slice(5, 7)}. Mở web để làm bài.`, {now: t});
     }
     await logAction(env, `${path === 'lesson' ? 'Đăng bài học' : 'Giao bài tập'}: ${title}`, null, 'Đã đăng cho lớp', by);
     return respond({ok: true});
@@ -280,7 +283,9 @@ async function teacherPost(path, env, ctx, who, b) {
     const id = intId(b.id), reply = text(b.reply, 1000);
     if (!id || (path === 'reply' && !reply)) return error(400, 'Chưa nhập câu trả lời');
     const r = path === 'reply' ? await env.DB.prepare('UPDATE lms_asks SET reply=?,replied_at=? WHERE id=?').bind(reply, t, id).run() : await env.DB.prepare('UPDATE lms_asks SET hidden=1 WHERE id=?').bind(id).run();
-    return changes(r) ? respond({ok: true}) : error(404, 'Không tìm thấy câu hỏi');
+    if (!changes(r)) return error(404, 'Không tìm thấy câu hỏi');
+    if (path === 'reply') await notify(env, {student: (await env.DB.prepare('SELECT user_id FROM lms_asks WHERE id=?').bind(id).first()).user_id}, 'Smart Class AI: giáo viên đã trả lời câu hỏi của em. Mở web, mục Hỏi, để xem.', {now: t});
+    return respond({ok: true});
   }
   if (path === 'request') {
     if (!intId(b.id) || !['accepted', 'rejected'].includes(b.status)) return error(400, 'Yêu cầu không hợp lệ');
@@ -348,6 +353,10 @@ export async function handleLms(request, env, url, ctx) {
   if (method === 'POST' && path === 'password') return u ? changePassword(env, ctx, u, await readBody(request), request) : error(400, 'Mật khẩu quản trị đổi trong cài đặt Cloudflare');
   if (who.must_change) return error(403, 'Cần đổi PIN hoặc mật khẩu trước khi dùng');
   const [area, action] = path.split('/');
+  if (area === 'zalo') {
+    const missedOf = async sid => (await absences(env, ctx, 14))(await env.DB.prepare('SELECT id,student_id FROM lms_users WHERE student_id=?').bind(sid).first() || {id: '', student_id: sid});
+    return handleZalo(action, method, env, ctx, who, url, method === 'POST' ? await readBody(request) : {}, missedOf);
+  }
   if (area === 'student') {
     if (who.role !== 'student') return error(403, 'Mục này dành cho học sinh');
     if (method === 'GET') return action === 'home' ? studentHome(env, ctx, u) : error(404, 'Không tìm thấy API');

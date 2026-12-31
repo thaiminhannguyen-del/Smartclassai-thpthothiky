@@ -78,6 +78,9 @@ await hs.reload(); await has(hs, 'Giáo viên: Cô trả lời em'); await has(h
 await tap(hs, 'Đăng xuất'); await has(hs, 'Bạn là ai?'); ck(await hs.evaluate(() => !Object.keys(localStorage).some(k => k.startsWith('scai-lms-'))), 'thoát thì xóa dữ liệu trên máy');
 await hs.goto(REAL + '/hoc-tap#hoi'); await has(hs, 'Bạn là ai?'); ck(true, 'chưa đăng nhập không vào được');
 
+/* 5b. Zalo khi web chưa có bot */
+await gv.goto(REAL + '/hoc-tap#zalo'); await has(gv, 'Quản trị viên chưa kết nối Zalo Bot'); ck(true, 'chưa có bot thì nói rõ');
+
 /* 6. Service worker: mở được khi mất mạng */
 const sw = await open({serviceWorkers: 'allow'}); await sw.goto(REAL + '/#home'); await sw.evaluate(() => navigator.serviceWorker.ready); await sw.waitForFunction(() => navigator.serviceWorker.controller);
 await sw.goto(REAL + '/hoc-tap.html'); ck(new URL(sw.url()).pathname === '/hoc-tap' && (await sw.title()).startsWith('Học tập'), 'link .html đi đúng trang'); await sw.context().setOffline(true); await sw.reload(); await has(sw, 'Bạn là ai?'); ck((await sw.title()).startsWith('Học tập'), 'mất mạng vẫn mở được trang'); 
@@ -88,5 +91,7 @@ for (const t of ['Bài học', 'Bài tập', 'Học bù', 'Hỏi']) { await tap(
 await d.fill('#q', 'Câu hỏi từ bản demo'); await tap(d, 'Gửi câu hỏi'); await has(d, 'Câu hỏi từ bản demo'); await tap(d, 'Đăng xuất'); await has(d, 'Bạn là ai?'); await d.locator('[data-go=vao-giao-vien]').click(); await tap(d, 'Đăng nhập'); await has(d, 'Nên giảng lại'); await shot(d, 'demo-gv');
 for (const t of ['Giao bài', 'Hỏi đáp', 'Trên lớp', 'Tài khoản']) { await tap(d, t); await shot(d, 'demo-gv-' + t.replace(/\W/g, '')); }
 await tap(d, 'Hỏi đáp'); await has(d, 'Câu hỏi từ bản demo'); await d.getByRole('link', {name: 'Điều khiển lớp'}).click(); await d.waitForFunction(() => document.querySelector('#auth-toggle').textContent === 'Đăng xuất'); ck(!await d.locator('#role-gate').isVisible(), 'demo: giáo viên sang trang điều khiển');
+await d.goto(DEMO + '/hoc-tap.html#zalo'); await has(d, 'Chưa liên kết.'); await tap(d, 'Lấy mã liên kết'); await has(d, /DEMO-/); await shot(d, 'demo-zalo-ma'); await d.getByText('Đang nhận tin', {exact: true}).waitFor({timeout: 15000}); await shot(d, 'demo-zalo');
+await tap(d, 'Tổng kết'); await tap(d, 'Báo phụ huynh'); await tap(d, 'Bấm lần nữa để gửi Zalo'); await has(d, 'Đã báo phụ huynh'); ck(true, 'demo báo phụ huynh');
 ck(errors.length === 0, errors.join('\n'));
 await browser.close(); s1.close(); s2.close(); console.log('PASS', n, 'LMS browser checks; real Worker code, SQLite only, no Cloudflare.'); process.exit(0);

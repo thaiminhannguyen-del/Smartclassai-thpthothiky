@@ -45,9 +45,22 @@
       assignments: D.assignments.map(a => { const s = st.map(u => ({u, s: D.subs[a.id + ':' + u.id]})), ok = s.filter(x => x.s?.submitted_at); return {...a, submitted: ok.length, late: ok.filter(x => x.s.submitted_at > a.due_at).length, wrong: a.questions.map((q, i) => ok.filter(x => x.s.answers[i] !== q.correct).length), missing: s.filter(x => !x.s?.submitted_at).map(x => x.u.name)}; }),
       asks: D.asks.filter(a => !a.hidden).map(a => ({id: a.id, visibility: a.visibility, body: a.body, created_at: a.created_at, reply: a.reply, name: nameOf(a.uid)})),
       requests: D.requests.map(r => ({...pub(r), name: nameOf(r.uid)})),
-      absences: st.flatMap(u => missed(u.id).map(d => ({name: u.name, class_date: d, done: !!D.catchup[u.id + d]}))),
+      absences: st.flatMap(u => missed(u.id).map(d => ({name: u.name, student_id: u.id, parent: !!Z().links['parent' + u.id], told: !!Z().told[u.id + d], class_date: d, done: !!D.catchup[u.id + d]}))),
       roster: D.users.map(u => ({student_id: u.id, name: u.name, account: u.account ? {id: u.id, code: u.code, name: u.name, student_id: u.id, active: true, must_change: u.must_change, locked: false} : null})),
       teachers: me.role === 'admin' ? D.teachers : null});
+  }
+  // Zalo giả lập: không gửi tin thật, tự liên kết 6 giây sau khi lấy mã
+  const Z = () => D.zalo ||= {links: {parents4: now() - 5 * DAY}, wait: {}, told: {}};
+  function zalo(m, act, b, me) {
+    const z = Z(), t = now(), mine = me.role === 'student' ? me.id : 'staff';
+    for (const [k, at] of Object.entries(z.wait)) if (t > at) { z.links[k] = t; delete z.wait[k]; }
+    const shape = k => ({linked: !!z.links[k], last_ok: null, last_error: null});
+    if (m === 'GET') return J(200, {ready: true, token: true, bot: 'Bot Smart Class (demo)', mine: shape(mine), ...(me.role === 'student' ? {} : {parents: D.users.map(u => ({student_id: u.id, name: u.name, ...shape('parent' + u.id)}))})});
+    const k = act.startsWith('parent') ? 'parent' + b.student_id : mine;
+    if (act === 'link' || act === 'parent-code') { z.wait[k] = t + 6000; return J(200, {code: 'DEMO-' + Math.random().toString(36).slice(2, 6).toUpperCase().padEnd(4, 'X'), expires: t + 15 * 60e3}); }
+    if (act === 'unlink' || act === 'parent-unlink') { delete z.links[k]; return J(200, {}); }
+    if (act === 'absent') z.told[b.student_id + b.class_date] = true;
+    return J(200, {});
   }
   function handle(m, path, q, b) {
     if (m === 'POST' && path === 'login') {
@@ -59,6 +72,7 @@
     const me = who(); if (path === 'me') return J(200, {me: me || null}); if (!me) return E(401, 'Cần đăng nhập');
     const t = now(), hs = me.role === 'student';
     if (path === 'password') { if (!hs) return E(400, 'Bản demo không đổi mật khẩu giáo viên'); const u = D.users.find(x => x.id === me.id); if (b.current !== (u.pin || '482915')) return E(400, 'PIN hiện tại không đúng'); if (!/^\d{6}$/.test(b.next) || /^(\d)\1{5}$/.test(b.next) || '01234567890'.includes(b.next)) return E(400, 'PIN mới phải có 6 chữ số và không dễ đoán như 123456 hay 000000'); u.pin = b.next; u.must_change = false; return J(200, {me: who()}); }
+    if (path === 'zalo' || path.startsWith('zalo/')) return zalo(m, path.slice(5), b, me);
     if (path.startsWith('student/') !== hs) return E(403, 'Tài khoản này không có quyền');
     switch (path) {
       case 'student/home': return studentHome(me);

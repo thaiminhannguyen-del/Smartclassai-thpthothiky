@@ -1,6 +1,7 @@
 /* LHTM secure API: one Cloudflare Worker, D1, static site assets.
    No students/attendance data on public endpoints, no secrets in static HTML.
    Do not use UID alone as strong authentication for physical access. */
+import {notify, zaloWebhook} from './zalo.js';
 import {handleLms, lmsUser, endLmsSession} from './lms.js';
 const CLASS = Object.freeze([
   ['chi_kien','Dư Chí Kiên','EB:B2:4B:05'],
@@ -477,6 +478,7 @@ async function recordSafetyAlert(env,eventId,label,confidence,duration,source){
   if(recent)return {id:recent.id,merged:true};
   const r=await env.DB.prepare('INSERT OR IGNORE INTO safety_alerts(event_id,ts,label,confidence,duration_ms,source) VALUES(?,?,?,?,?,?)').bind(eventId,t,label,confidence,Math.round(duration||0),source).run();
   if(r?.meta?.changes ?? r?.changes)await logAction(env,`Cảnh báo AI: ${label} (${Math.round(confidence)}%)`,null,'Chờ giáo viên kiểm tra',source==='camera'?'Camera AI OhStem':'Camera AI (web)');
+  await notify(env,'staff',`⚠ Smart Class AI: camera trong lớp nghi có xô xát lúc ${new Date(t+7*3600e3).toISOString().slice(11,16)}. Thầy cô đến kiểm tra ngay, AI có thể báo nhầm.`,{key:'violence',windowMs:5*60e3,now:t});
   const row=await env.DB.prepare('SELECT id FROM safety_alerts WHERE event_id=?').bind(eventId).first();
   return {id:row?.id??null,merged:false};
 }
@@ -577,6 +579,7 @@ export async function syncPayload(payload, env) {
   }
   if (fireNow.level > 0 && fireNow.level > (prev?.alarm_level || 0)) {
     await env.DB.prepare('INSERT INTO alarms(ts,level,reasons) VALUES(?,?,?)').bind(t, fireNow.level, fireNow.reasons.join(', ')).run();
+    await notify(env, 'staff', `${fireNow.level === 2 ? '🔥 BÁO CHÁY' : '⚠ Cảnh báo sớm nguy cơ cháy'} trong lớp: ${fireNow.reasons.join(', ')}. Kiểm tra và đưa học sinh ra ngoài nếu cần.`, {key: 'fire' + fireNow.level, windowMs: 5 * 60e3, now: t});
   }
   const acks = Array.isArray(payload.acks) ? payload.acks.slice(0,16) : [];
   for (const ack of acks) {
@@ -631,8 +634,10 @@ export default {
     const url = new URL(request.url);
     if (!url.pathname.startsWith('/api/')) return env.ASSETS.fetch(request);
     if (!requireEnv(env)) return error(503, 'Chưa cấu hình D1 và secrets');
+    if (ctx?.waitUntil) env = {...env, WAIT: p => ctx.waitUntil(p)};
     try {
       const method = request.method;
+      if (method === 'POST' && url.pathname === '/api/zalo/webhook') return await zaloWebhook(request, env, LMS);
       if (method === 'GET' && url.pathname === '/api/public/status') {
         return respond({ ok:true, ...publicTelemetry(await readTelemetry(env)) });
       }
