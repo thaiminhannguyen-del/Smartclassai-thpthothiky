@@ -16,3 +16,7 @@ PASS 3262 assertions; 10550 event submissions; directed fuzz seed 0x752ed48a; SQ
 
 Browser Playwright: BLOCKED (ERR_BLOCKED_BY_ADMINISTRATOR); no runtime UI verification.
 Physical YOLO UNO, actual AI Camera, and Cloudflare: NOT TESTED.
+
+31/12/2026 - Hoc tap tai nha (dot 1), Node 22 + SQLite gia lap D1:
+PASS 3262 test_worker; PASS 74 test_v6; PASS 97 test_lms; PASS 39 test_lms_browser (Chromium, ma Worker that).
+test_browser.py: NOT RUN (khong co Playwright Python). Cloudflare that: NOT TESTED.

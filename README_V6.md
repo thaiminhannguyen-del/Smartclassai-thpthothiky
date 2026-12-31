@@ -107,3 +107,21 @@ mỗi 3 giây, mở bằng Chrome qua mọi trang, đăng nhập, mở phiên đ
 
 Cơ sở dữ liệu: migration `0005_v6_ac.sql` chỉ THÊM 3 cột (`ac_mode`, `ac_on`, `ac_wired`) vào bảng `telemetry`.
 Sao lưu D1 trước khi chạy như mục Triển khai. Mạch chưa nạp firmware mới vẫn đồng bộ bình thường (web để trống máy lạnh).
+
+## Học tập tại nhà: đăng nhập học sinh và giáo viên (thêm 31/12/2026)
+Vào web sẽ chọn **Học sinh**, **Giáo viên** hoặc xem trang lớp không cần đăng nhập. Trang mới: `/hoc-tap`. Không đổi phần cứng, chân nối hay firmware.
+
+- Học sinh (dùng ở nhà): việc tối nay, bài học kèm nút Hiểu/Chưa hiểu, bài tập có lưu nháp khi mất mạng, học bù buổi vắng, hỏi giáo viên, hẹn gặp, báo điểm danh sai.
+- Giáo viên: tổng kết phần chưa hiểu và câu làm sai, giao bài, in phiếu bài tập, trả lời câu hỏi, công cụ trên lớp, cấp PIN. Tài khoản giáo viên cũng điều khiển được thiết bị như quản trị viên.
+
+Bật trên web thật (trong thư mục `worker`):
+1. Sao lưu: `npx wrangler d1 export lhtm-db --remote --output backup.sql.bak`
+2. `npm run db:remote` để thêm các bảng của `0007_lms.sql` (không sửa bảng cũ).
+3. `npm run deploy`
+4. Vào web, chọn Giáo viên, tên `admin`, mật khẩu quản trị hiện có. Mở **Tài khoản**, cấp PIN cho từng em và tạo tài khoản giáo viên. PIN chỉ hiện một lần; lần đăng nhập đầu phải đổi.
+
+Bảo mật: PIN lưu dạng băm; sai 5 lần khóa 15 phút; học sinh tự thoát sau 60 phút không dùng; quyền kiểm tra ở máy chủ; đáp án chỉ gửi sau khi nộp; câu hỏi ẩn tên thì các bạn không nhận được tên, giáo viên vẫn thấy.
+
+Giới hạn hiện nay: trang Học tập mới có tiếng Việt; danh sách lớp lấy từ `CLASS` trong `worker/src/index.js`; duyệt "em có đi học" chỉ bỏ gói học bù, không sửa sổ điểm danh gốc; chưa thử trên Cloudflare thật. Gia sư AI, ôn tập, nhận xét và nhóm học chưa làm.
+
+Kiểm thử: `node --experimental-sqlite tests/test_lms.mjs` và `node --experimental-sqlite tests/test_lms_browser.mjs` (cần Playwright). Bản demo cho Netlify: chạy `python3 preview/build_preview.py`, sẽ tạo thêm `preview/hoc-tap.html`.

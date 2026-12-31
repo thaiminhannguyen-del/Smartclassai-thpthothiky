@@ -1,6 +1,7 @@
 /* LHTM secure API: one Cloudflare Worker, D1, static site assets.
    No students/attendance data on public endpoints, no secrets in static HTML.
    Do not use UID alone as strong authentication for physical access. */
+import {handleLms, lmsUser, endLmsSession} from './lms.js';
 const CLASS = Object.freeze([
   ['chi_kien','Dư Chí Kiên','EB:B2:4B:05'],
   ['gia_hung','Trần Gia Hưng',null],
@@ -53,7 +54,7 @@ function fireLevel(r, cfg) {
   // Chống báo động giả: 2 dấu hiệu mới là cháy, 1 dấu hiệu là cảnh báo sớm.
   return { level: reasons.length >= 2 ? 2 : reasons.length, reasons };
 }
-async function logAction(env, action, commandId = null, result = null, actor = ADMIN_NAME) {
+async function logAction(env, action, commandId = null, result = null, actor = env.ACTOR || ADMIN_NAME) {
   await env.DB.prepare('INSERT INTO action_log(ts,actor,action,command_id,result) VALUES(?,?,?,?,?)').bind(now(), actor, String(action).slice(0,200), commandId, result).run();
 }
 const TARGET_TEXT = {master:'Hệ thống', light:'Đèn D3', light_mode:'Chế độ đèn', fan_mode:'Chế độ quạt', fan:'Quạt D7', ac_mode:'Chế độ máy lạnh', ac:'Máy lạnh', door:'Cửa D13', lcd:'Màn hình LCD'};
@@ -114,6 +115,19 @@ async function authorized(request, env) {
   const record = await env.DB.prepare('SELECT expires_at FROM sessions WHERE token_hash = ?').bind(await sha(token)).first();
   return Boolean(record && record.expires_at > now());
 }
+async function endAdminSession(request, env) {
+  const token = cookie(request);
+  if (!token) return null;
+  await env.DB.prepare('DELETE FROM sessions WHERE token_hash=?').bind(await sha(token)).run();
+  return 'lhtm_session=; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=0';
+}
+/* Ai được dùng khu quản trị: tài khoản giáo viên (đã đổi mật khẩu lần đầu) hoặc mật khẩu quản trị cũ.
+   Học sinh đang đăng nhập không bao giờ có quyền này, dù trình duyệt còn cookie quản trị. */
+async function staffName(request, env) {
+  const user = await lmsUser(request, env, LMS);
+  if (user) return user.role === 'teacher' && !user.must_change ? user.name : null;
+  return await authorized(request, env) ? ADMIN_NAME : null;
+}
 function requireEnv(env) { return env && env.DB && env.ASSETS && env.ADMIN_PASSWORD && env.DEVICE_TOKEN; }
 async function readTelemetry(env) {
   return env.DB.prepare('SELECT * FROM telemetry WHERE device_id = ?').bind(DEVICE_ID).first();
@@ -159,13 +173,18 @@ async function login(request, env) {
   const bytes = crypto.getRandomValues(new Uint8Array(32));
   const token = [...bytes].map(x => x.toString(16).padStart(2, '0')).join('');
   await env.DB.prepare('INSERT INTO sessions (token_hash,created_at,expires_at) VALUES (?,?,?)').bind(await sha(token), t, t + SESSION_SECONDS * 1000).run();
-  return respond({ ok: true }, 200, { 'set-cookie': `lhtm_session=${token}; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=${SESSION_SECONDS}` });
+  const res = respond({ ok: true }, 200, { 'set-cookie': `lhtm_session=${token}; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=${SESSION_SECONDS}` });
+  const ended = await endLmsSession(request, env, LMS);
+  if (ended) res.headers.append('set-cookie', ended);
+  return res;
 }
 async function logout(request, env) {
   if (!sameOrigin(request)) return error(403, 'Nguồn gửi không hợp lệ');
-  const token = cookie(request);
-  if (token) await env.DB.prepare('DELETE FROM sessions WHERE token_hash=?').bind(await sha(token)).run();
-  return respond({ ok: true }, 200, { 'set-cookie': 'lhtm_session=; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=0' });
+  await endAdminSession(request, env);
+  const res = respond({ ok: true }, 200, { 'set-cookie': 'lhtm_session=; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=0' });
+  const ended = await endLmsSession(request, env, LMS);
+  if (ended) res.headers.append('set-cookie', ended);
+  return res;
 }
 function validateCommand(target, value) {
   if (target === 'master' || target === 'light' || target === 'door' || target === 'ac') return typeof value === 'boolean' ? value : null;
@@ -219,6 +238,7 @@ async function changeSession(request,env) {
   return respond({ok:true,active:await openSession(env)});
 }
 function validDate(s) { return typeof s==='string' && /^20\d\d-\d\d-\d\d$/.test(s) && !Number.isNaN(Date.parse(s)) && new Date(s).toISOString().slice(0,10)===s; }
+const LMS = Object.freeze({CLASS, ADMIN_NAME, respond, error, sameOrigin, sha, now, today, validDate, logAction, endAdminSession, isAdmin: authorized});
 async function attendance(env,url) {
   const dateParam=url.searchParams.get('date'), sid=url.searchParams.get('session_id');
   const date=validDate(dateParam)?dateParam:today();
@@ -533,13 +553,16 @@ export default {
       if (method === 'GET' && url.pathname === '/api/public/materials') return await publicMaterials(env);
       if (method === 'POST' && url.pathname === '/api/public/chat') return await publicChat(request, env);
       if (method === 'POST' && url.pathname === '/api/auth/login') return await login(request, env);
-      if (method === 'GET' && url.pathname === '/api/auth/session') return respond({ ok: true, authenticated: await authorized(request, env) });
+      if (method === 'GET' && url.pathname === '/api/auth/session') return respond({ ok: true, authenticated: await staffName(request, env) !== null });
       if (method === 'POST' && url.pathname === '/api/auth/logout') return await logout(request, env);
       if (url.pathname === '/api/device/sync' && method === 'POST') {
         if (!await matches(request.headers.get('x-device-key'),env.DEVICE_TOKEN)) return error(401,'Thiết bị chưa xác thực');
         return await syncPayload(await parseBody(request),env);
       }
-      if (!await authorized(request, env)) return error(401, 'Cần đăng nhập');
+      if (url.pathname.startsWith('/api/lms/')) return await handleLms(request, env, url, LMS);
+      const staff = await staffName(request, env);
+      if (staff === null) return error(401, 'Cần đăng nhập');
+      env = {...env, ACTOR: staff}; // nhật ký ghi đúng người thao tác
       if (method === 'GET' && url.pathname === '/api/admin/status') return await status(env);
       // Private roster; the camera sends labels, not image data.
       if (method === 'GET' && url.pathname === '/api/admin/camera-roster') {
