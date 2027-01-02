@@ -6,7 +6,7 @@
   const now = () => Date.now(), today = (ms = now()) => new Date(ms + 7 * 3600e3).toISOString().slice(0, 10);
   const hourVN = ms => { const d = new Date(ms + 7 * 3600e3); return d.getUTCHours() + d.getUTCMinutes() / 60; };
   const uuid = () => 'xxxxxxxx-xxxx-4xxx-8xxx-xxxxxxxxxxxx'.replace(/x/g, () => (Math.random() * 16 | 0).toString(16));
-  const SET_DEF = {light_threshold:30,fan_temp_threshold:30,co2_warn:1000,noise_yellow:55,noise_red:70,smoke_threshold:40,temp_rise:2,temp_good_min:25,temp_good_max:30,light_good:40,w_temp:25,w_light:25,w_co2:25,w_noise:25,light_watts:160,fan_watts:120,ac_temp_threshold:33,ac_watts:1000,price:2000,session_hours:8};
+  const SET_DEF = {light_threshold:30,fan_temp_threshold:30,co2_warn:1000,noise_yellow:55,noise_red:70,air_warn:35,sound_yellow:20,sound_red:40,smoke_threshold:40,temp_rise:2,temp_good_min:25,temp_good_max:30,light_good:40,w_temp:25,w_light:25,w_co2:25,w_noise:25,light_watts:160,fan_watts:120,ac_temp_threshold:33,ac_watts:1000,price:2000,session_hours:8};
   // Đăng nhập giáo viên ở trang Học tập (demo) cũng mở quyền điều khiển, giống web thật
   const adm = v => { try { if (v === undefined) return sessionStorage.getItem('scai-demo-admin') === '1'; sessionStorage.setItem('scai-demo-admin', v ? '1' : ''); if (!v) sessionStorage.removeItem('scai-demo-role'); } catch { return false; } };
   const D = {admin:adm(), settings:{...SET_DEF}, fire:0,
@@ -31,11 +31,15 @@
     if (m === 'co2_ppm') { if (!occ(ms)) return 440 + 15 * w; const st = h < 11.25 ? 7 : 13.5; return 640 + Math.min(650, (h - st) * 240) + 30 * w; }
     if (m === 'noise_db') return occ(ms) ? 50 + 10 * Math.abs(Math.sin(ms / 4e5)) : 33 + 2 * w;
     if (m === 'smoke_pct') return 9 + 2 * w;
+    if (m === 'air_pct') return (occ(ms) ? 24 : 14) + 3 * w;
+    if (m === 'sound_pct') return occ(ms) ? 12 + 14 * Math.abs(Math.sin(ms / 4e5)) : 4 + w;
   }
   function readings() {
-    const t = now(), r = {}; for (const m of ['temperature','humidity','light_pct','co2_ppm','noise_db','smoke_pct']) r[m] = Math.round((val(m, t) + (Math.random() - .5) * .3) * 10) / 10;
-    r.flame = false; r.temp_rise = .1;
-    if (D.fire) { r.smoke_pct = 72; r.flame = true; r.temp_rise = 2.4; r.temperature += 2.5; }
+    const t = now(), r = {}; for (const m of ['temperature','humidity','light_pct','air_pct','sound_pct','smoke_pct']) r[m] = Math.round((val(m, t) + (Math.random() - .5) * .3) * 10) / 10;
+    r.co2_ppm = r.noise_db = null; r.flame = false; r.temp_rise = .1;
+    if (!D.fire) D.mute = 0;
+    r.safety_seen = r.safety_online = true; r.buzzer_on = !!D.fire && now() > (D.mute || 0);
+    if (D.fire) { r.smoke_pct = 72; r.air_pct = 58; r.flame = true; r.temp_rise = 2.4; r.temperature += 2.5; }
     return r;
   }
   function autoStep(r) {
@@ -60,8 +64,8 @@
     if (f.level > lastAlarm) D.alarms.unshift({ts:now(), level:f.level, reasons:f.reasons}); lastAlarm = f.level;
     return {ok:true, online:true, updated_at:now(), ...r, alarm_level:f.level, alarm_reasons:f.reasons, ac_mode:D.ctl.ac_mode, ac_on:D.ctl.ac_on, ac_wired:D.ctl.ac_wired};
   }
-  const TT = {master:'Hệ thống', light:'Đèn D3', light_mode:'Chế độ đèn', fan_mode:'Chế độ quạt', fan:'Quạt D7', ac_mode:'Chế độ máy lạnh', ac:'Máy lạnh', door:'Cửa D13', lcd:'Màn hình LCD'};
-  const ctext = (t, v) => t === 'master' || t === 'light' || t === 'ac' ? `${TT[t]}: ${v ? 'Bật' : 'Tắt'}` : t === 'door' ? `${TT[t]}: ${v ? 'Mở 5 giây' : 'Đóng'}` : t === 'fan' ? `${TT[t]}: ${v}%` : t === 'lcd' ? `${TT[t]}: “${v}”` : `${TT[t]}: ${v === 'auto' ? 'Tự động' : 'Thủ công'}`;
+  const TT = {master:'Hệ thống', light:'Đèn D3', light_mode:'Chế độ đèn', fan_mode:'Chế độ quạt', fan:'Quạt D7', ac_mode:'Chế độ máy lạnh', ac:'Máy lạnh', door:'Cửa D13', lcd:'Màn hình LCD', buzzer:'Còi báo D5'};
+  const ctext = (t, v) => t === 'master' || t === 'light' || t === 'ac' ? `${TT[t]}: ${v ? 'Bật' : 'Tắt'}` : t === 'door' ? `${TT[t]}: ${v ? 'Mở 5 giây' : 'Đóng'}` : t === 'fan' ? `${TT[t]}: ${v}%` : t === 'buzzer' ? `${TT[t]}: ${v === 'mute' ? 'Tắt 2 phút' : 'Kêu thử 2 giây'}` : t === 'lcd' ? `${TT[t]}: “${v}”` : `${TT[t]}: ${v === 'auto' ? 'Tự động' : 'Thủ công'}`;
   function command(b) {
     const {target:t, value:v} = b, c = D.ctl;
     if (t === 'lcd' && !/^[ -~]{1,32}$/.test(v)) return [400, {ok:false, error:'Lệnh không hợp lệ'}];
@@ -72,6 +76,7 @@
       else if (t === 'ac') { c.ac_mode = 'manual'; c.ac_on = v; } else if (t === 'ac_mode') c.ac_mode = v;
       else if (t === 'light_mode') c.light_mode = v; else if (t === 'fan_mode') c.fan_mode = v;
       else if (t === 'door') { c.door_open = v; if (v) setTimeout(() => c.door_open = false, 5000); }
+      else if (t === 'buzzer') { if (v === 'mute') D.mute = now() + 120e3; }
       else if (t === 'lcd') { c.lcd_text = v; setTimeout(() => { if (c.lcd_text === v) c.lcd_text = null; }, 30000); }
       entry.result = 'Thiết bị đã xác nhận';
     }, 1500);
@@ -94,7 +99,8 @@
   }
   function history(q) {
     const m = q.get('metric'), hours = Math.min(720, Number(q.get('hours')) || 24), step = hours <= 24 ? 300e3 : hours <= 168 ? 1800e3 : 7200e3, end = now(), pts = [];
-    if (!['temperature','humidity','light_pct','co2_ppm','noise_db','smoke_pct'].includes(m)) return [400, {ok:false, error:'Chỉ số không hợp lệ'}];
+    if (m === 'co2_ppm' || m === 'noise_db') return [200, {ok:true, metric:m, hours, points:[]}]; // demo: chưa lắp
+    if (!['temperature','humidity','light_pct','air_pct','sound_pct','smoke_pct'].includes(m)) return [400, {ok:false, error:'Chỉ số không hợp lệ'}];
     for (let t = Math.ceil((end - hours * 3600e3) / step) * step; t <= end; t += step) pts.push({t, v:Math.round(val(m, t) * 10) / 10});
     return [200, {ok:true, metric:m, hours, points:pts}];
   }

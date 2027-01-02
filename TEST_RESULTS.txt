@@ -26,3 +26,5 @@ AI (14/12/2026): PASS 68 assertions tests/test_ai.mjs (SQLite). Browser test wit
 31/12/2026 - Giam sat an toan (camera IP), Node 22 + SQLite: PASS 90 test_ai; PASS 18 test_safety_browser (camera gia Chromium + mo hinh thu, phan gui web cua camera_ip_bao_luc.py); 3262 test_worker; 74 test_v6; 97 test_lms; 39 test_lms_browser. Camera IP that, mo hinh da huan luyen, Cloudflare that: NOT TESTED.
 
 31/12/2026 - Zalo: PASS 41 test_zalo; PASS 43 test_lms_browser (may chu Zalo gia). Gui tin Zalo that: NOT TESTED.
+
+02/01/2027 - Mach YOLO UNO so 2: PASS 26 test_device_board2; PASS 31 test_board2; 3262 test_worker; 74 test_v6; 90 test_ai; 41 test_zalo; 97 test_lms. Chromium: trang Tong quan, Canh bao, Thiet bi, So do lop voi 2 mach gia lap. Mach that, cam bien that, Cloudflare that: NOT TESTED.

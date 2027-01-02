@@ -43,7 +43,8 @@ npx.cmd wrangler deploy --config wrangler.jsonc --keep-vars
 Sau đó nạp `ohstem/main.py` mới lên YOLO UNO (điền lại Wi-Fi, WORKER_URL, DEVICE_TOKEN như bản V5 của bạn).
 Mạch V5 cũ vẫn chạy được với Worker V6 (chỉ thiếu ngưỡng từ web và chữ LCD) nên có thể nâng cấp web trước, mạch sau.
 
-Khi lắp thêm cảm biến (CO₂, âm thanh, MQ-2, lửa): đọc giá trị trong hàm `extra_readings()` ở `ohstem/main.py`.
+Lửa, khói, không khí, âm thanh và còi nằm ở **mạch YOLO UNO số 2**: xem [HUONG_DAN_MACH_2.md](HUONG_DAN_MACH_2.md).
+Cảm biến gắn thêm vào mạch 1 (vd CO₂): đọc giá trị trong hàm `extra_readings()` ở `ohstem/main.py`.
 Web tự hiện số đo, tự tính điểm sức khỏe và báo cháy, không cần sửa web.
 
 ## Kiểm thử

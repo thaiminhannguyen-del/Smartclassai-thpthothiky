@@ -9,7 +9,7 @@ sql.exec('PRAGMA foreign_keys=ON;');
 const migration=n=>sql.exec(readFileSync(new URL(`worker/migrations/${n}`,root),'utf8'));
 migration('0001_lhtm.sql');
 sql.exec("INSERT INTO attendance VALUES('2026-11-19','C7:E8:C6:06',123); INSERT INTO scans VALUES('legacy_scan_1','C7:E8:C6:06',123,'2026-11-19',1);");
-migration('0002_mqtt_config.sql');migration('0003_attendance_sessions.sql');migration('0004_v6_classroom.sql');migration('0005_v6_ac.sql');
+migration('0002_mqtt_config.sql');migration('0003_attendance_sessions.sql');migration('0004_v6_classroom.sql');migration('0005_v6_ac.sql');migration('0010_board2_safety.sql');
 const DB={prepare(q){function stmt(args=[]){return {bind(...a){return stmt(a)},async first(){return sql.prepare(q).get(...args)||null},async all(){return {results:sql.prepare(q).all(...args)}},async run(){return sql.prepare(q).run(...args)}};}return stmt();}};
 const env={DB,ASSETS:{fetch:async()=>new Response('static')},ADMIN_PASSWORD:'TEST_ONLY_PASSWORD',DEVICE_TOKEN:'TEST_ONLY_TOKEN',CAMERA_PUBLIC_URL:'https://example.com/camera'};
 const host='https://lhtm.example';let cookie='',checks=0,submitted=0,eventNumber=0;

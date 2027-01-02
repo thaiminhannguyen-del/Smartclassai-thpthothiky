@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 620" font-family="Inter,Arial,sans-serif">
+<rect width="1000" height="620" fill="#f6f9ff"/>
+<text x="40" y="52" font-size="27" font-weight="700" fill="#0b1f4b">Sơ đồ cắm dây mạch YOLO UNO số 2 (mạch an toàn)</text>
+<text x="40" y="82" font-size="17" fill="#40527a">Mỗi module một dây Grove. Không nối dây giữa hai mạch, mỗi mạch một nguồn riêng.</text>
+<g stroke-width="6" fill="none" stroke-linecap="round">
+<path d="M330 180H380V240H430" stroke="#2f7de1"/><path d="M330 310H430" stroke="#2f7de1"/><path d="M330 440H380V380H430" stroke="#2f7de1"/>
+<path d="M630 240H665V180H700" stroke="#e0793a"/><path d="M630 380H665V440H700" stroke="#d23f4b"/></g>
+<rect x="430" y="150" width="200" height="330" rx="16" fill="#0b1f4b"/><text x="530" y="188" font-size="21" font-weight="700" fill="#fff" text-anchor="middle">YOLO UNO</text><text x="530" y="212" font-size="16" fill="#bcd0ff" text-anchor="middle">số 2</text>
+<g font-size="19" font-weight="700" text-anchor="middle"><g fill="#f0c35a"><rect x="430" y="222" width="52" height="36" rx="6"/><rect x="430" y="292" width="52" height="36" rx="6"/><rect x="430" y="362" width="52" height="36" rx="6"/><rect x="578" y="222" width="52" height="36" rx="6"/><rect x="578" y="362" width="52" height="36" rx="6"/></g>
+<g fill="#0b1f4b"><text x="456" y="247">A0</text><text x="456" y="317">A1</text><text x="456" y="387">A2</text><text x="604" y="247">D3</text><text x="604" y="387">D5</text></g></g>
+<text x="530" y="455" font-size="15" fill="#bcd0ff" text-anchor="middle">Đèn RGB báo mức</text>
+<g fill="#fff" stroke="#c5d3ee" stroke-width="2"><rect x="40" y="135" width="290" height="90" rx="12"/><rect x="40" y="265" width="290" height="90" rx="12"/><rect x="40" y="395" width="290" height="90" rx="12"/><rect x="700" y="135" width="260" height="90" rx="12"/><rect x="700" y="395" width="260" height="90" rx="12"/></g>
+<g font-size="20" font-weight="700" fill="#0b1f4b"><text x="60" y="173">MQ-135 không khí</text><text x="60" y="303">Cảm biến âm thanh</text><text x="60" y="433">MQ-2 khói / gas</text><text x="720" y="173">Cảm biến lửa</text><text x="720" y="433">Còi báo</text></g>
+<g font-size="16" fill="#40527a"><text x="60" y="202">Cổng A0, đọc phần trăm</text><text x="60" y="332">Cổng A1, đọc phần trăm</text><text x="60" y="462">Cổng A2, đọc phần trăm</text><text x="720" y="202">Cổng D3, có lửa = 1</text><text x="720" y="462">Cổng D5, bật / tắt</text></g>
+<g font-size="17" fill="#0b1f4b"><text x="40" y="540">1 dấu hiệu (lửa hoặc khói): còi bíp mỗi 3 giây.   Lửa + khói: còi kêu dồn dập, web báo cháy.</text>
+<text x="40" y="570">Dùng module OhStem 3,3 V. MQ loại 5 V của hãng khác có thể đưa quá 3,3 V vào chân A, không cắm thẳng.</text>
+<text x="40" y="600" fill="#8a2630">Cắm và rút dây khi đã ngắt nguồn. Mô hình học tập, không thay thế hệ thống PCCC.</text></g></svg>

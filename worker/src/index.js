@@ -22,6 +22,7 @@ const AI_CONFIDENCE = 90;
 const validSession = x => typeof x==='string' && /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(x);
 const normalizeLabel = x => typeof x==='string' && x.length<=48 && /^[A-Za-z_ ]+$/.test(x) ? x.trim().toLowerCase().replace(/ +/g,'_') : '';
 const DEVICE_ID = 'lhtm-yolo-uno';
+const SAFETY_ID = 'lhtm-yolo-uno-2'; // mạch số 2: lửa, khói, không khí, âm thanh, còi (ohstem/main_mach_2.py)
 const SESSION_SECONDS = 8 * 60 * 60;
 const DEVICE_ONLINE_MS = 25000;
 
@@ -31,13 +32,14 @@ const DEVICE_ONLINE_MS = 25000;
 const SETTINGS = Object.freeze({
   light_threshold:[30,5,95], fan_temp_threshold:[30,20,40], ac_temp_threshold:[33,22,40],
   co2_warn:[1000,400,5000], noise_yellow:[55,30,120], noise_red:[70,30,130],
+  air_warn:[35,1,100], sound_yellow:[20,1,100], sound_red:[40,1,100], // % của MQ-135 và module âm thanh, không phải ppm/dB
   smoke_threshold:[40,1,100], temp_rise:[2,0.5,10],
   temp_good_min:[25,10,35], temp_good_max:[30,15,40], light_good:[40,1,100],
   w_temp:[25,0,100], w_light:[25,0,100], w_co2:[25,0,100], w_noise:[25,0,100],
   light_watts:[160,0,5000], fan_watts:[120,0,5000], ac_watts:[1000,0,10000], price:[2000,0,20000], session_hours:[8,1,16]
 });
 const ADMIN_NAME = 'Quản trị viên';
-const HISTORY_METRICS = Object.freeze({temperature:'temperature',humidity:'humidity',light_pct:'light_pct',co2_ppm:'co2_ppm',noise_db:'noise_db',smoke_pct:'smoke_pct'});
+const HISTORY_METRICS = Object.freeze({temperature:'temperature',humidity:'humidity',light_pct:'light_pct',co2_ppm:'co2_ppm',noise_db:'noise_db',smoke_pct:'smoke_pct',air_pct:'air_pct',sound_pct:'sound_pct'});
 const READING_EVERY_MS = 60000, READING_KEEP_MS = 35 * 86400e3;
 async function readSettings(env) {
   const row = await env.DB.prepare('SELECT json FROM settings WHERE id=1').first();
@@ -58,13 +60,14 @@ function fireLevel(r, cfg) {
 async function logAction(env, action, commandId = null, result = null, actor = env.ACTOR || ADMIN_NAME) {
   await env.DB.prepare('INSERT INTO action_log(ts,actor,action,command_id,result) VALUES(?,?,?,?,?)').bind(now(), actor, String(action).slice(0,200), commandId, result).run();
 }
-const TARGET_TEXT = {master:'Hệ thống', light:'Đèn D3', light_mode:'Chế độ đèn', fan_mode:'Chế độ quạt', fan:'Quạt D7', ac_mode:'Chế độ máy lạnh', ac:'Máy lạnh', door:'Cửa D13', lcd:'Màn hình LCD'};
+const TARGET_TEXT = {master:'Hệ thống', light:'Đèn D3', light_mode:'Chế độ đèn', fan_mode:'Chế độ quạt', fan:'Quạt D7', ac_mode:'Chế độ máy lạnh', ac:'Máy lạnh', door:'Cửa D13', lcd:'Màn hình LCD', buzzer:'Còi báo D5'};
 function commandText(target, value) {
   if (target === 'master') return `${TARGET_TEXT.master}: ${value ? 'Bật' : 'Tắt'}`;
   if (target === 'light') return `${TARGET_TEXT.light}: ${value ? 'Bật' : 'Tắt'}`;
   if (target === 'ac') return `${TARGET_TEXT.ac}: ${value ? 'Bật' : 'Tắt'}`;
   if (target === 'door') return `${TARGET_TEXT.door}: ${value ? 'Mở 5 giây' : 'Đóng'}`;
   if (target === 'fan') return `${TARGET_TEXT.fan}: ${value}%`;
+  if (target === 'buzzer') return `${TARGET_TEXT.buzzer}: ${value === 'mute' ? 'Tắt 2 phút' : 'Kêu thử 2 giây'}`;
   if (target === 'lcd') return `${TARGET_TEXT.lcd}: “${value}”`;
   return `${TARGET_TEXT[target] || target}: ${value === 'auto' ? 'Tự động' : 'Thủ công'}`;
 }
@@ -130,11 +133,18 @@ async function staffName(request, env) {
   return await authorized(request, env) ? ADMIN_NAME : null;
 }
 function requireEnv(env) { return env && env.DB && env.ASSETS && env.ADMIN_PASSWORD && env.DEVICE_TOKEN; }
-async function readTelemetry(env) {
-  return env.DB.prepare('SELECT * FROM telemetry WHERE device_id = ?').bind(DEVICE_ID).first();
+async function readTelemetry(env, id = DEVICE_ID) {
+  return env.DB.prepare('SELECT * FROM telemetry WHERE device_id = ?').bind(id).first();
 }
-function publicTelemetry(t) {
-  const online = Boolean(t && now() - t.received_at < DEVICE_ONLINE_MS);
+const isFresh = (t, at = now()) => Boolean(t && at - t.received_at < DEVICE_ONLINE_MS);
+// Cảm biến an toàn có thể nằm ở mạch 2 hoặc mạch 1: ưu tiên mạch 2, chỉ lấy số đo còn mới.
+function safetyReadings(t, s, at = now()) {
+  const a = isFresh(s, at) ? s : null, b = isFresh(t, at) ? t : null, out = {};
+  for (const k of ['co2_ppm','noise_db','smoke_pct','flame','air_pct','sound_pct']) out[k] = a?.[k] ?? b?.[k] ?? null;
+  return out;
+}
+function publicTelemetry(t, s = null) {
+  const online = isFresh(t), online2 = isFresh(s), x = safetyReadings(t, s), alarm = online2 ? s : online ? t : null;
   // Old values never masquerade as live readings.
   return {
     online, updated_at: t?.received_at || null,
@@ -142,13 +152,13 @@ function publicTelemetry(t) {
     humidity: online ? t.humidity : null,
     light_pct: online ? t.light_pct : null,
     // V6: cảm biến bổ sung; null = chưa lắp hoặc thiết bị ngoại tuyến
-    co2_ppm: online ? t.co2_ppm ?? null : null,
-    noise_db: online ? t.noise_db ?? null : null,
-    smoke_pct: online ? t.smoke_pct ?? null : null,
-    flame: online && t.flame != null ? !!t.flame : null,
+    ...x, flame: x.flame == null ? null : !!x.flame,
     temp_rise: online ? t.temp_rise ?? null : null,
-    alarm_level: online ? t.alarm_level || 0 : 0,
-    alarm_reasons: online && t.alarm_level ? String(t.alarm_reasons || '') : '',
+    // Báo cháy vẫn hiện khi chỉ còn một trong hai mạch hoạt động
+    alarm_level: alarm?.alarm_level || 0,
+    alarm_reasons: alarm?.alarm_level ? String(alarm.alarm_reasons || '') : '',
+    safety_seen: !!s, safety_online: online2, // mạch số 2
+    buzzer_on: online2 && s.buzzer_wired ? !!s.buzzer_on : null,
     // V6: máy lạnh (null = firmware chưa hỗ trợ / ngoại tuyến)
     ac_mode: online ? t.ac_mode ?? null : null,
     ac_on: online && t.ac_mode ? !!t.ac_on : null,
@@ -190,6 +200,7 @@ async function logout(request, env) {
 function validateCommand(target, value) {
   if (target === 'master' || target === 'light' || target === 'door' || target === 'ac') return typeof value === 'boolean' ? value : null;
   if (target === 'light_mode' || target === 'fan_mode' || target === 'ac_mode') return ['auto','manual'].includes(value) ? value : null;
+  if (target === 'buzzer') return ['mute','test'].includes(value) ? value : null;
   if (target === 'fan') return Number.isInteger(value) && value >= 0 && value <= 100 ? value : null;
   // V6: dòng chữ cho LCD 1602 (ASCII không dấu, tối đa 32 ký tự = 2 dòng)
   if (target === 'lcd') return typeof value === 'string' && /^[ -~]{1,32}$/.test(value) ? value : null;
@@ -203,15 +214,15 @@ async function command(request, env) {
   if (value === null) return error(400, 'Lệnh không hợp lệ');
   const id = crypto.randomUUID();
   const t = now();
-  const ttl = body.target === 'door' ? 10000 : 60000;
-  await env.DB.prepare('INSERT INTO commands (id,device_id,target,value,created_at,expires_at) VALUES (?,?,?,?,?,?)').bind(id, DEVICE_ID, body.target, JSON.stringify(value), t, t + ttl).run();
+  const ttl = body.target === 'door' ? 10000 : body.target === 'buzzer' ? 30000 : 60000;
+  await env.DB.prepare('INSERT INTO commands (id,device_id,target,value,created_at,expires_at) VALUES (?,?,?,?,?,?)').bind(id, body.target === 'buzzer' ? SAFETY_ID : DEVICE_ID, body.target, JSON.stringify(value), t, t + ttl).run();
   await logAction(env, commandText(body.target, value), id, null);
   return respond({ ok: true, id, status: 'queued' }, 202);
 }
 async function status(env) {
   const t = await readTelemetry(env);
-  const count = await env.DB.prepare('SELECT count(*) AS n FROM commands WHERE device_id=? AND ack_at IS NULL AND expires_at>?').bind(DEVICE_ID, now()).first();
-  return respond({ ok: true, device: publicTelemetry(t), controls: t ? {
+  const count = await env.DB.prepare('SELECT count(*) AS n FROM commands WHERE device_id IN (?,?) AND ack_at IS NULL AND expires_at>?').bind(DEVICE_ID, SAFETY_ID, now()).first();
+  return respond({ ok: true, device: publicTelemetry(t, await readTelemetry(env, SAFETY_ID)), controls: t ? {
     system_active: !!t.system_active, light_mode: t.light_mode, light_on: !!t.light_on,
     fan_mode: t.fan_mode, fan_pct: t.fan_pct, door_open: !!t.door_open,
     ac_mode: t.ac_mode ?? null, ac_on: !!t.ac_on, ac_wired: !!t.ac_wired,
@@ -298,7 +309,7 @@ async function saveSettings(request,env){
   const b=await parseBody(request), cur=await readSettings(env), next={...cur}, bad=[];
   for(const [k,[,lo,hi]] of Object.entries(SETTINGS)){if(b[k]===undefined)continue;const v=num(typeof b[k]==='string'?Number(b[k]):b[k],lo,hi);if(v===null)bad.push(k);else next[k]=v;}
   if(bad.length)return error(400,'Giá trị ngoài giới hạn: '+bad.join(', '));
-  if(next.noise_yellow>=next.noise_red||next.temp_good_min>=next.temp_good_max)return error(400,'Ngưỡng dưới phải nhỏ hơn ngưỡng trên');
+  if(next.noise_yellow>=next.noise_red||next.sound_yellow>=next.sound_red||next.temp_good_min>=next.temp_good_max)return error(400,'Ngưỡng dưới phải nhỏ hơn ngưỡng trên');
   if(next.ac_temp_threshold<=next.fan_temp_threshold)return error(400,'Ngưỡng bật máy lạnh phải cao hơn ngưỡng bật quạt');
   await env.DB.prepare('UPDATE settings SET json=?,updated_at=? WHERE id=1').bind(JSON.stringify(next),now()).run();
   const changed=Object.keys(next).filter(k=>next[k]!==cur[k]);
@@ -323,12 +334,14 @@ function chatContext(t, cfg, mats, lang) {
     if (t.temperature != null) L.push(`${en ? 'Temperature' : 'Nhiệt độ'}: ${chatFmt(t.temperature, 1)} °C`);
     if (t.humidity != null) L.push(`${en ? 'Humidity' : 'Độ ẩm'}: ${chatFmt(t.humidity)} %`);
     if (t.light_pct != null) L.push(`${en ? 'Light' : 'Ánh sáng'}: ${chatFmt(t.light_pct)} %`);
+    L.push(`${en ? 'Air pollution level (MQ-135, %)' : 'Mức ô nhiễm không khí (MQ-135, %)'}: ${t.air_pct != null ? chatFmt(t.air_pct) + ' %' : (en ? 'no reading' : 'chưa có số đo')}`);
     L.push(`CO2: ${t.co2_ppm != null ? chatFmt(t.co2_ppm) + ' ppm' : (en ? 'sensor not installed' : 'chưa lắp cảm biến')}`);
-    L.push(`${en ? 'Noise' : 'Tiếng ồn'}: ${t.noise_db != null ? chatFmt(t.noise_db) + ' dB' : (en ? 'sensor not installed' : 'chưa lắp cảm biến')}`);
+    L.push(`${en ? 'Noise' : 'Tiếng ồn'}: ${t.sound_pct != null ? chatFmt(t.sound_pct) + ' %' : t.noise_db != null ? chatFmt(t.noise_db) + ' dB' : (en ? 'sensor not installed' : 'chưa lắp cảm biến')}`);
     if (t.ac_mode) L.push(`${en ? 'Air conditioner' : 'Máy lạnh'}: ${!t.ac_wired ? (en ? 'not wired yet' : 'chưa nối dây') : t.ac_on ? (en ? 'on' : 'đang bật') : (en ? 'off' : 'tắt')}`);
     L.push(`${en ? 'Fire alarm level' : 'Mức báo cháy'}: ${t.alarm_level === 2 ? (en ? 'FIRE' : 'CHÁY') : t.alarm_level === 1 ? (en ? 'early warning' : 'cảnh báo sớm') : (en ? 'normal' : 'bình thường')}`);
   }
-  L.push(`${en ? 'Thresholds' : 'Ngưỡng'}: ${en ? 'light on below' : 'đèn bật khi ánh sáng dưới'} ${cfg.light_threshold}%, ${en ? 'fan on above' : 'quạt bật khi trên'} ${cfg.fan_temp_threshold} °C, ${en ? 'air conditioner on from' : 'máy lạnh bật từ'} ${cfg.ac_temp_threshold} °C (${en ? 'fan off while AC runs' : 'máy lạnh chạy thì tắt quạt'}), CO2 ${cfg.co2_warn} ppm, ${en ? 'noise yellow/red' : 'ồn vàng/đỏ'} ${cfg.noise_yellow}/${cfg.noise_red} dB, ${en ? 'comfortable' : 'nhiệt độ dễ chịu'} ${cfg.temp_good_min}–${cfg.temp_good_max} °C`);
+  else if (t.alarm_level) L.push(en ? `Safety board still reports a fire alarm, level ${t.alarm_level} of 2` : `Mạch an toàn vẫn báo cháy, mức ${t.alarm_level}/2`);
+  L.push(`${en ? 'Thresholds' : 'Ngưỡng'}: ${en ? 'light on below' : 'đèn bật khi ánh sáng dưới'} ${cfg.light_threshold}%, ${en ? 'fan on above' : 'quạt bật khi trên'} ${cfg.fan_temp_threshold} °C, ${en ? 'air conditioner on from' : 'máy lạnh bật từ'} ${cfg.ac_temp_threshold} °C (${en ? 'fan off while AC runs' : 'máy lạnh chạy thì tắt quạt'}), CO2 ${cfg.co2_warn} ppm, ${en ? 'noise yellow/red' : 'ồn vàng/đỏ'} ${cfg.noise_yellow}/${cfg.noise_red} dB (${cfg.sound_yellow}/${cfg.sound_red} %), MQ-135 ${cfg.air_warn} %, ${en ? 'comfortable' : 'nhiệt độ dễ chịu'} ${cfg.temp_good_min}–${cfg.temp_good_max} °C`);
   if (mats.length) L.push((en ? 'Latest materials: ' : 'Học liệu mới: ') + mats.map(m => `${m.title}${m.subject ? ' (' + m.subject + ')' : ''}${m.due_date ? (en ? ', due ' : ', hạn ') + m.due_date : ''}`).join('; '));
   return L.join('\n');
 }
@@ -336,9 +349,9 @@ function chatRules(q, t, cfg, mats, lang) {
   const en = lang === 'en', s = String(q).toLowerCase();
   const f = (v, d = 0) => { const x = chatFmt(v, d); return en || x == null ? x : x.replace('.', ','); };
   const has = (...k) => k.some(x => s.includes(x));
-  if (!t.online) return en ? 'YOLO UNO is offline right now, so I have no live readings. Please check the board’s power and Wi-Fi.' : 'Hiện YOLO UNO đang ngoại tuyến nên mình chưa có số đo trực tiếp. Bạn kiểm tra nguồn điện và Wi-Fi của mạch nhé.';
+  if (!t.online && !t.alarm_level) return en ? 'YOLO UNO is offline right now, so I have no live readings. Please check the board’s power and Wi-Fi.' : 'Hiện YOLO UNO đang ngoại tuyến nên mình chưa có số đo trực tiếp. Bạn kiểm tra nguồn điện và Wi-Fi của mạch nhé.';
   const temp = t.temperature, hum = t.humidity, light = t.light_pct;
-  if (has('cháy', 'chay', 'fire', 'khói', 'smoke', 'an toàn', 'safe')) return t.alarm_level === 2 ? (en ? 'FIRE ALARM: leave by the main door now and scan your card at the assembly point.' : 'ĐANG BÁO CHÁY: ra ngoài theo cửa chính ngay và quẹt thẻ ở điểm tập trung.') : t.alarm_level === 1 ? (en ? 'Early warning: one fire sign detected. The teacher should check the room.' : 'Cảnh báo sớm: có 1 dấu hiệu bất thường. Giáo viên nên kiểm tra phòng.') : (en ? 'No fire warning right now. MQ-2 and the flame sensor are still proposed; only the rapid temperature rise check is active.' : 'Hiện không có cảnh báo cháy. MQ-2 và cảm biến lửa vẫn là phần đề xuất; hiện chỉ có kiểm tra nhiệt độ tăng nhanh.');
+  if (!t.online || has('cháy', 'chay', 'fire', 'khói', 'smoke', 'an toàn', 'safe')) return t.alarm_level === 2 ? (en ? 'FIRE ALARM: leave by the main door now and scan your card at the assembly point.' : 'ĐANG BÁO CHÁY: ra ngoài theo cửa chính ngay và quẹt thẻ ở điểm tập trung.') : t.alarm_level === 1 ? (en ? 'Early warning: one fire sign detected. The teacher should check the room.' : 'Cảnh báo sớm: có 1 dấu hiệu bất thường. Giáo viên nên kiểm tra phòng.') : t.smoke_pct != null || t.flame != null ? (en ? 'No fire warning right now. The smoke and flame sensors are working.' : 'Hiện không có cảnh báo cháy. Cảm biến khói và lửa đang hoạt động.') : (en ? 'No fire warning right now. There are no smoke or flame readings; only the rapid temperature rise check is active.' : 'Hiện không có cảnh báo cháy. Chưa có số đo khói và lửa; hiện chỉ có kiểm tra nhiệt độ tăng nhanh.');
   if (has('học liệu', 'bài tập', 'tài liệu', 'material', 'homework')) return mats.length ? (en ? 'Latest materials: ' : 'Học liệu mới nhất: ') + mats.map(m => m.title + (m.due_date ? (en ? ' (due ' : ' (hạn ') + m.due_date + ')' : '')).join('; ') + '.' : (en ? 'No materials have been posted yet.' : 'Chưa có học liệu nào được đăng.');
   if (has('nóng', 'nhiệt', 'temp', 'hot', 'lạnh', 'cold', 'quạt', 'fan', 'điều hòa', 'air con', ' ac')) {
     if (temp == null) return en ? 'No temperature reading yet.' : 'Chưa có số đo nhiệt độ.';
@@ -354,12 +367,13 @@ function chatRules(q, t, cfg, mats, lang) {
     return en ? `Light is ${f(light)} %. ${dark ? `Below ${cfg.light_threshold} %, so the light turns on in auto mode.` : 'Bright enough; the light can stay off.'}` : `Ánh sáng đang ${f(light)} %. ${dark ? `Dưới ngưỡng ${cfg.light_threshold} % nên ở chế độ tự động đèn sẽ bật.` : 'Đủ sáng, có thể tắt đèn để tiết kiệm điện.'}`;
   }
   if (has('ẩm', 'humid')) return hum == null ? (en ? 'No humidity reading yet.' : 'Chưa có số đo độ ẩm.') : en ? `Humidity is ${f(hum)} %. ${hum > 80 ? 'Quite humid; opening windows or running the fan helps.' : 'That is fine.'}` : `Độ ẩm đang ${f(hum)} %. ${hum > 80 ? 'Khá ẩm, nên mở cửa sổ hoặc bật quạt cho thoáng.' : 'Mức này ổn.'}`;
-  if (has('co2', 'ngột', 'stuffy', 'ồn', 'noise')) {
-    const c = t.co2_ppm, n = t.noise_db;
-    if (c == null && n == null) return en ? 'CO2 and noise sensors are not installed yet, so I can’t measure them.' : 'Cảm biến CO2 và tiếng ồn chưa lắp nên mình chưa đo được.';
+  if (has('co2', 'ngột', 'stuffy', 'ồn', 'noise', 'không khí', 'air')) {
+    const c = t.co2_ppm, pct = t.sound_pct != null, n = pct ? t.sound_pct : t.noise_db, u = pct ? '%' : 'dB', p = t.air_pct, red = pct ? cfg.sound_red : cfg.noise_red, yellow = pct ? cfg.sound_yellow : cfg.noise_yellow;
+    if (c == null && n == null && p == null) return en ? 'There are no air quality or noise readings right now.' : 'Hiện chưa có số đo không khí và tiếng ồn.';
     const a = [];
+    if (p != null) a.push(en ? `the air sensor reads ${f(p)} %${p >= cfg.air_warn ? ' – open the windows' : ' – fine'}` : `cảm biến không khí đang ${f(p)} %${p >= cfg.air_warn ? ', nên mở cửa sổ' : ', ổn'}`);
     if (c != null) a.push(en ? `CO2 is ${f(c)} ppm${c >= cfg.co2_warn ? ' – open the windows' : ' – fine'}` : `CO2 đang ${f(c)} ppm${c >= cfg.co2_warn ? ', nên mở cửa sổ' : ', ổn'}`);
-    if (n != null) a.push(en ? `noise is ${f(n)} dB${n >= cfg.noise_red ? ' – too loud' : n >= cfg.noise_yellow ? ' – a bit loud' : ' – quiet'}` : `tiếng ồn ${f(n)} dB${n >= cfg.noise_red ? ', quá ồn' : n >= cfg.noise_yellow ? ', hơi ồn' : ', yên tĩnh'}`);
+    if (n != null) a.push(en ? `noise is ${f(n)} ${u}${n >= red ? ' – too loud' : n >= yellow ? ' – a bit loud' : ' – quiet'}` : `tiếng ồn ${f(n)} ${u}${n >= red ? ', quá ồn' : n >= yellow ? ', hơi ồn' : ', yên tĩnh'}`);
     return a.join('; ') + '.';
   }
   const parts = [temp != null && (en ? `${f(temp, 1)} °C` : `${f(temp, 1)} °C`), hum != null && `${f(hum)} %${en ? ' humidity' : ' độ ẩm'}`, light != null && `${f(light)} %${en ? ' light' : ' ánh sáng'}`].filter(Boolean).join(', ');
@@ -372,7 +386,7 @@ async function publicChat(request, env) {
   const lang = b.lang === 'en' ? 'en' : 'vi';
   if (!q) return error(400, 'Thiếu câu hỏi');
   const hist = Array.isArray(b.history) ? b.history.slice(-6).filter(m => m && (m.role === 'user' || m.role === 'assistant')).map(m => ({role: m.role, content: String(m.content || '').slice(0, 500)})) : [];
-  const t = publicTelemetry(await readTelemetry(env)), cfg = await readSettings(env);
+  const t = publicTelemetry(await readTelemetry(env), await readTelemetry(env, SAFETY_ID)), cfg = await readSettings(env);
   const mats = ((await env.DB.prepare('SELECT title,subject,due_date FROM materials ORDER BY created_at DESC LIMIT 5').all()).results) || [];
   if (env.AI && typeof env.AI.run === 'function') {
     const sys = (lang === 'en'
@@ -527,7 +541,55 @@ async function safetyAck(request,env){
   return safetyList(env);
 }
 
+/* ---------- phần chung của hai mạch ---------- */
+// Gộp dấu hiệu cháy của cả hai mạch, ghi lịch sử mỗi phút, lưu và báo khi mức cảnh báo tăng.
+async function updateSafety(env, cfg, t, prevLevel) {
+  const main = await readTelemetry(env), second = await readTelemetry(env, SAFETY_ID);
+  const x = safetyReadings(main, second, t), m = isFresh(main, t) ? main : null;
+  const fireNow = fireLevel({smoke_pct: x.smoke_pct, flame: x.flame, temp_rise: m?.temp_rise ?? null}, cfg);
+  await env.DB.prepare('UPDATE telemetry SET alarm_level=?,alarm_reasons=? WHERE device_id IN (?,?)').bind(fireNow.level, fireNow.reasons.join(', '), DEVICE_ID, SAFETY_ID).run();
+  // Lịch sử: mỗi phút một dòng, giữ 35 ngày
+  const lastReading = await env.DB.prepare('SELECT MAX(ts) AS ts FROM readings').first();
+  if (!lastReading?.ts || t - lastReading.ts >= READING_EVERY_MS) {
+    await env.DB.prepare('INSERT OR IGNORE INTO readings(ts,temperature,humidity,light_pct,co2_ppm,noise_db,smoke_pct,flame,air_pct,sound_pct) VALUES(?,?,?,?,?,?,?,?,?,?)').bind(t,m?.temperature ?? null,m?.humidity ?? null,m?.light_pct ?? null,x.co2_ppm,x.noise_db,x.smoke_pct,x.flame,x.air_pct,x.sound_pct).run();
+    await env.DB.prepare('DELETE FROM readings WHERE ts<?').bind(t - READING_KEEP_MS).run();
+  }
+  if (fireNow.level > prevLevel) {
+    await env.DB.prepare('INSERT INTO alarms(ts,level,reasons) VALUES(?,?,?)').bind(t, fireNow.level, fireNow.reasons.join(', ')).run();
+    await notify(env, 'staff', `${fireNow.level === 2 ? '🔥 BÁO CHÁY' : '⚠ Cảnh báo sớm nguy cơ cháy'} trong lớp: ${fireNow.reasons.join(', ')}. Kiểm tra và đưa học sinh ra ngoài nếu cần.`, {key: 'fire' + fireNow.level, windowMs: 5 * 60e3, now: t});
+  }
+  return fireNow.level;
+}
+async function applyAcks(env, payload, deviceId, t) {
+  const acks = (Array.isArray(payload.acks) ? payload.acks.slice(0,16) : []).filter(a => a && typeof a.id === 'string' && /^[a-f0-9-]{36}$/.test(a.id) && ['ok','failed','rejected'].includes(a.result));
+  for (const ack of acks) {
+    await env.DB.prepare('UPDATE commands SET ack_at=?,result=? WHERE id=? AND device_id=? AND ack_at IS NULL').bind(t, ack.result, ack.id, deviceId).run();
+    await env.DB.prepare('UPDATE action_log SET result=? WHERE command_id=? AND result IS NULL').bind(ack.result === 'ok' ? 'Thiết bị đã xác nhận' : ack.result === 'rejected' ? 'Thiết bị từ chối (hệ thống đang tắt?)' : 'Thiết bị báo lỗi', ack.id).run();
+  }
+  return acks.map(a => a.id);
+}
+async function pendingCommands(env, deviceId) {
+  const cmd = await env.DB.prepare('SELECT id,target,value FROM commands WHERE device_id=? AND ack_at IS NULL AND expires_at>? ORDER BY created_at ASC LIMIT 8').bind(deviceId, now()).all();
+  return (cmd.results || []).map(c => ({id: c.id, target: c.target, value: JSON.parse(c.value)}));
+}
+const alarmBefore = async env => (await env.DB.prepare('SELECT MAX(alarm_level) AS n FROM telemetry WHERE device_id IN (?,?)').bind(DEVICE_ID, SAFETY_ID).first())?.n || 0;
+
+// Mạch số 2: chỉ gửi cảm biến an toàn và trạng thái còi, không có đèn/quạt/cửa/điểm danh.
+async function syncSafetyBoard(payload, env) {
+  const r = payload.readings, control = payload.controls || {}, t = now();
+  if (!r || typeof r !== 'object' || Array.isArray(r)) return error(400, 'Thiếu dữ liệu cảm biến');
+  const cfg = await readSettings(env), before = await alarmBefore(env);
+  await env.DB.prepare(`INSERT INTO telemetry(device_id,received_at,wifi_rssi,smoke_pct,flame,air_pct,sound_pct,buzzer_wired,buzzer_on) VALUES(?,?,?,?,?,?,?,?,?)
+    ON CONFLICT(device_id) DO UPDATE SET received_at=excluded.received_at,wifi_rssi=excluded.wifi_rssi,smoke_pct=excluded.smoke_pct,flame=excluded.flame,
+    air_pct=excluded.air_pct,sound_pct=excluded.sound_pct,buzzer_wired=excluded.buzzer_wired,buzzer_on=excluded.buzzer_on`).bind(
+    SAFETY_ID, t, num(r.wifi_rssi, -120, 0), num(r.smoke_pct, 0, 100), typeof r.flame === 'boolean' ? bool(r.flame) : null, num(r.air_pct, 0, 100), num(r.sound_pct, 0, 100), bool(control.buzzer_wired === true), bool(control.buzzer_on === true)).run();
+  const level = await updateSafety(env, cfg, t, before);
+  const acked = await applyAcks(env, payload, SAFETY_ID, t);
+  return respond({ok: true, accepted_acks: acked, commands: await pendingCommands(env, SAFETY_ID), config: {smoke_threshold: cfg.smoke_threshold}, alarm_level: level});
+}
+
 export async function syncPayload(payload, env) {
+  if (payload.device_id === SAFETY_ID) return syncSafetyBoard(payload, env);
   if (payload.device_id !== DEVICE_ID) return error(400, 'Thiết bị không đúng');
   const t = now();
   const r = payload.readings || {};
@@ -553,15 +615,15 @@ export async function syncPayload(payload, env) {
     const ref = await env.DB.prepare('SELECT ts,temperature FROM readings WHERE ts BETWEEN ? AND ? AND temperature IS NOT NULL ORDER BY ts ASC LIMIT 1').bind(t - 300000, t - 50000).first();
     if (ref) tempRise = Math.round((temperature - ref.temperature) / ((t - ref.ts) / 60000) * 10) / 10;
   }
-  const fireNow = fireLevel({smoke_pct: smoke, flame, temp_rise: tempRise}, cfg);
+  const before = await alarmBefore(env);
   await env.DB.prepare(`INSERT INTO telemetry (device_id,received_at,temperature,humidity,light_pct,light_a1_pct,system_active,light_mode,light_on,fan_mode,fan_pct,door_open,wifi_rssi)
      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(device_id) DO UPDATE SET
      received_at=excluded.received_at,temperature=excluded.temperature,humidity=excluded.humidity,light_pct=excluded.light_pct,
      light_a1_pct=excluded.light_a1_pct,system_active=excluded.system_active,light_mode=excluded.light_mode,
      light_on=excluded.light_on,fan_mode=excluded.fan_mode,fan_pct=excluded.fan_pct,door_open=excluded.door_open,wifi_rssi=excluded.wifi_rssi`).bind(
        DEVICE_ID,t,temperature,humidity,light,lightA1,bool(control.system_active),control.light_mode,bool(control.light_on),control.fan_mode,fan === null ? 0 : fan,bool(control.door_open),rssi).run();
-  await env.DB.prepare('UPDATE telemetry SET co2_ppm=?,noise_db=?,smoke_pct=?,flame=?,trash_open=?,lcd_text=?,temp_rise=?,alarm_level=?,alarm_reasons=?,ac_mode=?,ac_on=?,ac_wired=? WHERE device_id=?').bind(
-       co2,noise,smoke,flame,bool(control.trash_open),lcdText,tempRise,fireNow.level,fireNow.reasons.join(', '),acMode,acMode ? bool(control.ac_on === true) : null,acMode ? bool(control.ac_wired === true) : null,DEVICE_ID).run();
+  await env.DB.prepare('UPDATE telemetry SET co2_ppm=?,noise_db=?,smoke_pct=?,flame=?,trash_open=?,lcd_text=?,temp_rise=?,ac_mode=?,ac_on=?,ac_wired=? WHERE device_id=?').bind(
+       co2,noise,smoke,flame,bool(control.trash_open),lcdText,tempRise,acMode,acMode ? bool(control.ac_on === true) : null,acMode ? bool(control.ac_wired === true) : null,DEVICE_ID).run();
   // Thống kê điện năng: cộng thời gian theo trạng thái lần gửi trước (bỏ qua khoảng mất kết nối > 2 phút)
   if (prev && prev.received_at && t - prev.received_at > 0 && t - prev.received_at <= 120000) {
     const dt = (t - prev.received_at) / 1000, day = today(prev.received_at);
@@ -571,23 +633,8 @@ export async function syncPayload(payload, env) {
     if (prev.fan_pct > 0) await add('fan', dt * prev.fan_pct / 100);
     if (prev.ac_on && prev.ac_wired) await add('ac', dt);
   }
-  // Lịch sử: mỗi phút một dòng, giữ 35 ngày
-  const lastReading = await env.DB.prepare('SELECT MAX(ts) AS ts FROM readings').first();
-  if (!lastReading?.ts || t - lastReading.ts >= READING_EVERY_MS) {
-    await env.DB.prepare('INSERT OR IGNORE INTO readings(ts,temperature,humidity,light_pct,co2_ppm,noise_db,smoke_pct,flame) VALUES(?,?,?,?,?,?,?,?)').bind(t,temperature,humidity,light,co2,noise,smoke,flame).run();
-    await env.DB.prepare('DELETE FROM readings WHERE ts<?').bind(t - READING_KEEP_MS).run();
-  }
-  if (fireNow.level > 0 && fireNow.level > (prev?.alarm_level || 0)) {
-    await env.DB.prepare('INSERT INTO alarms(ts,level,reasons) VALUES(?,?,?)').bind(t, fireNow.level, fireNow.reasons.join(', ')).run();
-    await notify(env, 'staff', `${fireNow.level === 2 ? '🔥 BÁO CHÁY' : '⚠ Cảnh báo sớm nguy cơ cháy'} trong lớp: ${fireNow.reasons.join(', ')}. Kiểm tra và đưa học sinh ra ngoài nếu cần.`, {key: 'fire' + fireNow.level, windowMs: 5 * 60e3, now: t});
-  }
-  const acks = Array.isArray(payload.acks) ? payload.acks.slice(0,16) : [];
-  for (const ack of acks) {
-    if (ack && typeof ack.id === 'string' && /^[a-f0-9-]{36}$/.test(ack.id) && ['ok','failed','rejected'].includes(ack.result)) {
-      await env.DB.prepare('UPDATE commands SET ack_at=?,result=? WHERE id=? AND device_id=? AND ack_at IS NULL').bind(t, ack.result, ack.id, DEVICE_ID).run();
-      await env.DB.prepare('UPDATE action_log SET result=? WHERE command_id=? AND result IS NULL').bind(ack.result === 'ok' ? 'Thiết bị đã xác nhận' : ack.result === 'rejected' ? 'Thiết bị từ chối (hệ thống đang tắt?)' : 'Thiết bị báo lỗi', ack.id).run();
-    }
-  }
+  const level = await updateSafety(env, cfg, t, before);
+  const acked = await applyAcks(env, payload, DEVICE_ID, t);
   await env.DB.prepare('UPDATE telemetry SET attendance_session_id=?,camera_receiving=? WHERE device_id=?').bind(validSession(payload.attendance_session_id)?payload.attendance_session_id:null,bool(payload.camera_receiving===true),DEVICE_ID).run();
   const events=Array.isArray(payload.scans)?payload.scans.slice(0,16):[];
   const acceptedIds=[];
@@ -625,8 +672,7 @@ export async function syncPayload(payload, env) {
     try{await recordSafetyAlert(env,a.event_id,label,conf,dur,'camera');acceptedAlerts.push(a.event_id);}catch(e){console.error('safety alert',e);}
   }
   const active=await openSession(env);
-  const cmd=await env.DB.prepare('SELECT id,target,value FROM commands WHERE device_id=? AND ack_at IS NULL AND expires_at>? ORDER BY created_at ASC LIMIT 8').bind(DEVICE_ID,now()).all();
-  return respond({ok:true,accepted_scan_ids:acceptedIds,accepted_alert_ids:acceptedAlerts,accepted_acks:acks.filter(a=>a&&typeof a.id==='string'&&/^[a-f0-9-]{36}$/.test(a.id)&&['ok','failed','rejected'].includes(a.result)).map(a=>a.id),attendance_session:active?.id||null,commands:(cmd.results||[]).map(c=>({id:c.id,target:c.target,value:JSON.parse(c.value)})),config:{light_threshold:cfg.light_threshold,fan_temp_threshold:cfg.fan_temp_threshold,ac_temp_threshold:cfg.ac_temp_threshold},alarm_level:fireNow.level});
+  return respond({ok:true,accepted_scan_ids:acceptedIds,accepted_alert_ids:acceptedAlerts,accepted_acks:acked,attendance_session:active?.id||null,commands:await pendingCommands(env,DEVICE_ID),config:{light_threshold:cfg.light_threshold,fan_temp_threshold:cfg.fan_temp_threshold,ac_temp_threshold:cfg.ac_temp_threshold},alarm_level:level});
 }
 
 export default {
@@ -639,7 +685,7 @@ export default {
       const method = request.method;
       if (method === 'POST' && url.pathname === '/api/zalo/webhook') return await zaloWebhook(request, env, LMS);
       if (method === 'GET' && url.pathname === '/api/public/status') {
-        return respond({ ok:true, ...publicTelemetry(await readTelemetry(env)) });
+        return respond({ ok:true, ...publicTelemetry(await readTelemetry(env), await readTelemetry(env, SAFETY_ID)) });
       }
       if (method === 'GET' && url.pathname === '/api/public/camera') {
         let cameraUrl = '';

@@ -6,7 +6,7 @@ import {DatabaseSync} from 'node:sqlite';
 import worker from '../worker/src/index.js';
 const root=new URL('../',import.meta.url),sql=new DatabaseSync(':memory:');
 sql.exec('PRAGMA foreign_keys=ON;');
-for(const m of ['0001_lhtm.sql','0002_mqtt_config.sql','0003_attendance_sessions.sql','0004_v6_classroom.sql','0005_v6_ac.sql'])sql.exec(readFileSync(new URL(`worker/migrations/${m}`,root),'utf8'));
+for(const m of ['0001_lhtm.sql','0002_mqtt_config.sql','0003_attendance_sessions.sql','0004_v6_classroom.sql','0005_v6_ac.sql','0010_board2_safety.sql'])sql.exec(readFileSync(new URL(`worker/migrations/${m}`,root),'utf8'));
 const DB={prepare(q){function stmt(args=[]){return {bind(...a){return stmt(a)},async first(){return sql.prepare(q).get(...args)||null},async all(){return {results:sql.prepare(q).all(...args)}},async run(){const r=sql.prepare(q).run(...args);return {meta:{changes:r.changes}}}};}return stmt();}};
 const env={DB,ASSETS:{fetch:async()=>new Response('static')},ADMIN_PASSWORD:'TEST_ONLY_PASSWORD',DEVICE_TOKEN:'TEST_ONLY_TOKEN'};
 const host='https://lhtm.example';let cookie='',n=0;

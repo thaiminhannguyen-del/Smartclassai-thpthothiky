@@ -1,4 +1,12 @@
 D = {
+"Đang có báo cháy":"Fire alarm active","Có":"Yes","Cảnh báo sớm: cần kiểm tra":"Early warning: please check",
+# Mạch số 2 (an toàn)
+"Không khí":"Air quality","Không khí MQ-135":"Air quality MQ-135","Độ ồn":"Noise level","Không khí · tiếng ồn":"Air · noise","Kém – mở cửa sổ":"Poor – open a window","MQ-135: số càng cao, không khí càng kém":"MQ-135: the higher the number, the worse the air","Mạch an toàn ngoại tuyến":"Safety board offline",
+"YOLO UNO số 2 (mạch an toàn)":"YOLO UNO no. 2 (safety board)","Đọc lửa, khói, không khí, âm thanh và bật còi, kể cả khi mất Wi-Fi":"Reads flame, smoke, air and sound and sounds the buzzer, even without Wi-Fi",
+"Chất lượng không khí MQ-135 (mạch 2, A0)":"Air quality MQ-135 (board 2, A0)","Cảm biến âm thanh (mạch 2, A1)":"Sound sensor (board 2, A1)","MQ-2 khói/gas (mạch 2, A2)":"MQ-2 smoke/gas (board 2, A2)","Cảm biến lửa (mạch 2, D3)":"Flame sensor (board 2, D3)","Còi báo (mạch 2, D5)":"Buzzer (board 2, D5)",
+"Kêu ngắt quãng khi cảnh báo sớm, kêu dồn dập khi cháy":"Short beeps for an early warning, rapid beeps for a fire","Còi đang kêu":"Buzzer is sounding","Còi đang im":"Buzzer is silent","Tắt còi 2 phút":"Mute buzzer for 2 min","Thử còi 2 giây":"Test buzzer for 2 s","Còi báo D5: Tắt 2 phút":"Buzzer D5: muted for 2 min","Còi báo D5: Kêu thử 2 giây":"Buzzer D5: 2 s test",
+"Đây là mô hình học tập, không thay thế hệ thống PCCC đạt chuẩn.":"This is a learning model and does not replace a certified fire safety system.","Chưa nhận dữ liệu từ mạch an toàn (YOLO UNO số 2); hiện chỉ dấu hiệu “nhiệt độ tăng nhanh” hoạt động. Đây là mô hình học tập, không thay thế hệ thống PCCC đạt chuẩn.":"No data from the safety board (YOLO UNO no. 2) yet; only the “rapid temperature rise” sign works now. This is a learning model and does not replace a certified fire safety system.",
+"Cảnh báo không khí kém từ (%)":"Poor air warning from (%)","Đèn vàng độ ồn từ (%)":"Noise yellow from (%)","Đèn đỏ độ ồn từ (%)":"Noise red from (%)","Trọng số không khí / CO₂":"Air / CO₂ weight",
 # AI giám sát
 "An toàn":"Safety","Camera AI nghi có xô xát / bạo lực – giáo viên kiểm tra ngay":"AI camera suspects a fight / violence – teacher please check now","Cảnh báo chưa xử lý:":"Unhandled alerts:","Mở Giám sát AI":"Open AI monitor",
 "Điểm danh khuôn mặt và phát hiện bạo lực bằng webcam máy tính; mô hình chạy trên máy, không gửi ảnh lên mạng.":"Face attendance and violence detection with a computer webcam; the model runs on the computer and never uploads images.",
