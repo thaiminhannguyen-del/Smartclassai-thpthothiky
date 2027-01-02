@@ -215,8 +215,11 @@ def main(argv=None):
     ap.add_argument("--min-overlap", type=float, default=0.3, help="phần ô bị người che để tính có người (0..1)")
     ap.add_argument("--yolo", default="yolov8n.pt", help="mô hình YOLO tìm người (tự tải lần đầu)")
     ap.add_argument("--model", help="thư mục mô hình bạo lực (Colab hoặc Teachable Machine Keras)")
-    ap.add_argument("--threshold", type=float, default=80)
-    ap.add_argument("--hold", type=float, default=2.0)
+    ap.add_argument("--threshold", type=float, default=75)
+    ap.add_argument("--hold", type=float, default=1.5)
+    ap.add_argument("--ratio", type=float, default=0.5)
+    ap.add_argument("--fps", type=float, default=5)
+    ap.add_argument("--local-config", action="store_true", help="không lấy cấu hình bạo lực từ trang Giám sát")
     ap.add_argument("--alert-labels", default="bao_luc")
     ap.add_argument("--web", help="địa chỉ website https://…")
     ap.add_argument("--show", action="store_true", help="hiện cửa sổ xem (q: thoát)")
@@ -242,15 +245,19 @@ def main(argv=None):
         people = PersonDetector(args.yolo)
         print(f"✓ {len(seats)} chỗ ngồi: {', '.join(s['label'] for s in seats)}")
     vio = model = None
+    cfg = base.LiveConfig(args.threshold, args.hold, args.ratio, max(0.5, args.fps), 30, True)
     if args.model:
         model, labels, size = base.load_model(args.model)
-        vio = base.ViolenceDetector(labels, args.alert_labels.split(","), args.threshold, args.hold)
-        print(f"✓ Mô hình bạo lực: {labels}")
+        vio = base.ViolenceDetector(labels, args.alert_labels.split(","))
+        cfg.bind(vio)
+        print(f"✓ Mô hình bạo lực: {labels} · {cfg.text()}")
 
     cam = base.Camera(args.camera)
-    last_ai = [0.0]
+    last_ai, vio_times = [0.0], deque(maxlen=20)
     if site:
-        site.start_heartbeat(lambda: time.time() - last_ai[0] < 10, violence=bool(vio))
+        site.start_heartbeat(lambda: time.time() - last_ai[0] < 10, violence=bool(vio),
+                             config=cfg if vio and not args.local_config else None,
+                             stats=(lambda: {"fps": base.rate(vio_times), "peak": vio.take_peak()}) if vio else None)
     last_seat_send, last_taken = 0.0, None
     session_id, sent, roster, last_poll = None, set(), {}, 0.0
     last_seat_t, last_print, alarm_until = 0.0, 0.0, 0.0
@@ -308,8 +315,10 @@ def main(argv=None):
                           + (f" · chỗ trống: {', '.join(empty)}" if empty else ""))
             # --- bạo lực: mỗi khung
             if vio:
-                probs = model(base.preprocess(frame, size), training=False).numpy()[0]
+                probs = base.most_suspicious(model(base.preprocess_wide(frame, size) if cfg.wide else base.preprocess(frame, size),
+                                                   training=False).numpy(), vio.alert_idx)
                 alert = vio.update(probs, t)
+                vio_times.append(t)
                 last_ai[0] = time.time()
                 if alert:
                     print(f"\n⚠⚠ {time.strftime('%H:%M:%S')} CẢNH BÁO: nghi có xô xát / bạo lực ({alert['confidence']}%)\n")
@@ -334,7 +343,7 @@ def main(argv=None):
                 cv2.imshow("Smart Class AI - camera lop hoc (q: thoat)", view)
                 if cv2.waitKey(1) & 0xFF == ord("q"):
                     break
-            time.sleep(max(0.0, 0.2 - (time.time() - t)))
+            time.sleep(max(0.0, 1.0 / cfg.fps - (time.time() - t)))
     except KeyboardInterrupt:
         pass
     finally:

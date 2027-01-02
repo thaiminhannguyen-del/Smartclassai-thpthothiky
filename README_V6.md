@@ -115,19 +115,8 @@ Giới hạn hiện nay: trang Học tập mới có tiếng Việt; danh sách 
 
 Kiểm thử: `node --experimental-sqlite tests/test_lms.mjs` và `node --experimental-sqlite tests/test_lms_browser.mjs` (cần Playwright). Bản demo cho Netlify: chạy `python3 preview/build_preview.py`, sẽ tạo thêm `preview/hoc-tap.html`.
 
-## Nhắn tin Zalo (thêm 31/12/2026)
-Dùng Zalo Bot chính thức. Ai nhận tin gì:
-- Giáo viên, quản trị: camera nghi có xô xát, cảnh báo cháy (mỗi loại cách nhau ít nhất 5 phút).
-- Học sinh: có bài tập mới, giáo viên đã trả lời câu hỏi (không kèm nội dung).
-- Phụ huynh: con vắng mặt, chỉ gửi khi giáo viên bấm **Báo phụ huynh** ở mục Tổng kết.
-
-Cài đặt:
-1. Trong Zalo, tìm **Zalo Bot Manager** và chọn Tạo bot; tên bắt đầu bằng "Bot". Zalo nhắn lại token.
-2. Thêm biến môi trường `ZALO_BOT_TOKEN` trên Netlify rồi bấm Trigger deploy. Không đưa token lên GitHub.
-3. Đăng nhập `admin` ▸ Tài khoản ▸ **Nhận tin qua Zalo** ▸ Kết nối.
-4. Mỗi người lấy mã trên web rồi nhắn cho bot. Mã của phụ huynh do giáo viên cấp, hạn 7 ngày. Nhắn **HUY** để dừng.
-
-Gói miễn phí theo một nguồn tháng 12/2026: 50 người dùng mỗi bot, 3.000 tin mỗi tháng; xem lại trên trang của Zalo trước khi dùng. Kiểm thử: `node --experimental-sqlite tests/test_zalo.mjs` (máy chủ Zalo giả; chưa gửi tin thật).
+## Thông báo qua Zalo, Telegram, email
+Ai nhận tin gì và cách cài từng kênh: xem [HUONG_DAN_THONG_BAO.md](HUONG_DAN_THONG_BAO.md).
 
 ## AI: điểm danh khuôn mặt và phát hiện bạo lực (thêm tháng 12/2026)
 
@@ -139,10 +128,10 @@ Gói miễn phí theo một nguồn tháng 12/2026: 50 người dùng mỗi bot,
 
 ### Giám sát bạo lực học đường (cập nhật 31/12/2026)
 - Vào bằng mục **An toàn** trên menu, hoặc `/giam-sat`. Cần tài khoản giáo viên hoặc quản trị; học sinh không vào được.
-- Cảnh báo khi nhãn `bao_luc` trung bình từ 80% trong 2 giây và ít nhất 70% số khung vượt ngưỡng. AI chỉ nghi ngờ, giáo viên kiểm tra rồi bấm **Đúng, đã xử lý** hoặc **Báo nhầm**.
+- Cảnh báo khi nhãn `bao_luc` trung bình từ 75% trong 1,5 giây và ít nhất 50% số khung vượt ngưỡng (mặc định). Chỉnh ngưỡng, thời gian, FPS, vùng quan sát ở **Cấu hình phát hiện bạo lực** trên trang; chương trình camera tự nhận trong khoảng 30 giây (migration `0011_safety_config.sql`, API `POST /api/admin/safety/config`). AI chỉ nghi ngờ, giáo viên kiểm tra rồi bấm **Đúng, đã xử lý** hoặc **Báo nhầm**.
 - Trang đếm số cảnh báo đúng và báo nhầm trong 50 cảnh báo gần nhất. Số này không cho biết vụ việc AI bỏ sót; muốn có độ nhạy phải thử theo bảng trong `ai_training/README_HUAN_LUYEN.md`.
 - Hai camera: **Camera AI OhStem ở cửa** điểm danh khuôn mặt như cũ (không đổi firmware hay chân nối); **camera IP trong lớp** phát hiện bạo lực và xem chỗ ngồi.
-- Laptop chạy `ai_training/camera_ip_lop_hoc.py` cho camera trong lớp: gửi cảnh báo, sơ đồ chỗ ngồi và báo còn chạy mỗi phút (migration `0008_safety_camera.sql`, API `GET/POST /api/admin/seats`, `POST /api/admin/safety/heartbeat`).
+- Laptop chạy `ai_training/camera_ip_lop_hoc.py` cho camera trong lớp: gửi cảnh báo, sơ đồ chỗ ngồi và báo còn chạy mỗi 30 giây (migration `0008_safety_camera.sql`, API `GET/POST /api/admin/seats`, `POST /api/admin/safety/heartbeat`).
 - Mục **Vị trí trong lớp** đối chiếu người qua cửa với ô có người ngồi. Camera chỉ biết ô có người, không biết là ai. Ô có người ngồi ổn định 10 giây vẫn được ghi có mặt theo tên của ô.
 - **Thử cảnh báo** phát chuỗi điểm số giả qua đúng bộ lọc để kiểm tra chuông và màn hình; trên web thật không ghi vào lịch sử.
 - Chưa kèm mô hình: nhóm phải huấn luyện rồi đặt vào `worker/public/models/bao-luc/` hoặc dán link Teachable Machine.

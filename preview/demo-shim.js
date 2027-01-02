@@ -116,6 +116,11 @@
     try { if (v) localStorage.setItem(SKEY, JSON.stringify(v)); else { const x = JSON.parse(localStorage.getItem(SKEY)); if (x) return x; } } catch {}
     return v || [{id:2,ts:t0 - 3 * 86400e3,label:'bao_luc',confidence:86,duration_ms:2400,source:'web',ack_at:t0 - 3 * 86400e3,note:'Báo nhầm'},{id:1,ts:t0 - 5 * 86400e3,label:'bao_luc',confidence:93,duration_ms:3100,source:'web',ack_at:t0 - 5 * 86400e3,note:'Đã xử lý'}];
   }
+  const CKEY = 'scai-demo-safety-cfg';
+  function safetyCfg(v) {
+    try { if (v) localStorage.setItem(CKEY, JSON.stringify(v)); else { const x = JSON.parse(localStorage.getItem(CKEY)); if (x) return x; } } catch {}
+    return v || {threshold:75, hold_s:1.5, ratio:.5, fps:5, cooldown_s:30, wide:true, updated_at:0};
+  }
   const J = (status, body) => new Response(JSON.stringify(body), {status, headers:{'content-type':'application/json'}});
   const realFetch = window.fetch.bind(window);
   window.fetch = async (input, init = {}) => {
@@ -140,7 +145,8 @@
     const deny = need(); if (deny) return deny;
     switch (m + ' ' + path) {
       case 'GET /api/admin/seats': return need() || J(200, {ok:true, now:now(), updated_at:now() - 8e3, session:true, students:NAMES.map((s, i) => { const c = i % 5, r = i < 5 ? 0 : 1; return {id:s[0], name:s[1], door:![4, 8].includes(i), taken:![6, 8].includes(i), box:[.03 + c * .19 + .01 * r, .12 + r * .45, .2 + c * .19 + .01 * r, .45 + r * .45]}; })});
-      case 'GET /api/admin/safety': return need() || J(200, {ok:true, alerts:safety(), now:now(), camera:{last_seen:now() - 20e3, working:true, violence:true}});
+      case 'GET /api/admin/safety': return need() || J(200, {ok:true, alerts:safety(), now:now(), camera:{last_seen:now() - 20e3, working:true, violence:true, fps:Math.min(4.8, safetyCfg().fps), peak:12, config_at:safetyCfg().updated_at}, config:safetyCfg()});
+      case 'POST /api/admin/safety/config': safetyCfg({...b, updated_at:now()}); return J(200, {ok:true, config:safetyCfg()});
       case 'POST /api/admin/safety/alert': { if (!D.admin) return need(); const l = safety(), id = Math.max(0, ...l.map(a => a.id)) + 1; safety([{id, ts:now(), label:b.label, confidence:b.confidence, duration_ms:b.duration_ms, source:'web', ack_at:null, note:null}, ...l].slice(0, 50)); return J(200, {ok:true, id}); }
       case 'POST /api/admin/safety/ack': { if (!D.admin) return need(); const l = safety().map(a => a.id === b.id && !a.ack_at ? {...a, ack_at:now(), note:b.verdict === 'nham' ? 'Báo nhầm' : 'Đã xử lý'} : a); safety(l); return J(200, {ok:true, alerts:l}); }
       case 'GET /api/admin/status': return J(200, {ok:true, device:{online:true, updated_at:now()}, controls:{...D.ctl, attendance_session_id:D.sessions.find(s => !s.ended_at)?.id || null}, pending:0, safety_open:safety().filter(a => !a.ack_at).length});

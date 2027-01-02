@@ -21,9 +21,15 @@ Chạy với camera IP + gửi cảnh báo lên web:
   * thư mục kết quả Colab (có model.h5 và web_model/metadata.json), hoặc
   * thư mục giải nén từ Teachable Machine bản Keras (keras_model.h5 + labels.txt).
 
-Quy tắc cảnh báo (giống trang Giám sát AI):
+Quy tắc cảnh báo:
   trong --hold giây gần nhất, xác suất bao_luc trung bình ≥ --threshold %
-  và ≥ 70% số khung vượt ngưỡng; sau mỗi cảnh báo chờ ≥ 30 giây.
+  và ≥ --ratio số khung vượt ngưỡng; sau mỗi cảnh báo chờ ≥ 30 giây.
+  Mặc định (bản nhạy): 75%, 1,5 giây, một nửa số khung, nhìn cả 3 ô trái – giữa – phải.
+
+Chỉnh thông số:
+  * Có --web: chỉnh ở trang Giám sát an toàn ▸ Cấu hình. Chương trình tự nhận trong khoảng 30 giây,
+    không cần tắt mở lại. Cấu hình trên web được ưu tiên hơn các tham số dòng lệnh.
+  * Không có --web, hoặc thêm --local-config: dùng --threshold, --hold, --ratio, --fps, --cooldown.
 """
 from __future__ import annotations
 
@@ -54,7 +60,7 @@ def normalize_label(x: str) -> str:
 class ViolenceDetector:
     """Bộ lọc theo thời gian: một khung hình mờ/nhòe không đủ để báo động."""
 
-    def __init__(self, labels, alert_labels=("bao_luc",), threshold=80.0, hold_s=2.0, min_ratio=0.7, cooldown_s=30.0):
+    def __init__(self, labels, alert_labels=("bao_luc",), threshold=75.0, hold_s=1.5, min_ratio=0.5, cooldown_s=30.0):
         self.labels = [normalize_label(l) for l in labels]
         self.alert_idx = [i for i, l in enumerate(self.labels) if l in {normalize_label(a) for a in alert_labels}]
         if not self.alert_idx:
@@ -63,21 +69,35 @@ class ViolenceDetector:
         self.frames: deque[tuple[float, float]] = deque()
         self.last_alert = -1e9
         self.first_hit: float | None = None
+        self.begin = 0.0  # lúc bắt đầu chuỗi khung hình liên tục
+        self.peak = 0.0  # mức nghi ngờ cao nhất từ lần báo web trước
+
+    def configure(self, threshold, hold_s, min_ratio, cooldown_s):
+        """Đổi thông số khi đang chạy; không xóa khung hình và thời điểm cảnh báo gần nhất."""
+        self.threshold, self.hold, self.min_ratio, self.cooldown = threshold, hold_s, min_ratio, cooldown_s
+
+    def take_peak(self) -> float:
+        peak, self.peak = self.peak, 0.0
+        return round(peak, 1)
 
     def update(self, probs, t: float):
         i = max(self.alert_idx, key=lambda k: probs[k])
         pct = float(probs[i]) * 100
+        if not self.frames or t - self.frames[-1][0] > max(3.0, self.hold):  # mới chạy hoặc camera vừa rớt: tính lại từ đầu
+            self.frames.clear()
+            self.begin = t
         self.frames.append((t, pct))
-        while self.frames and t - self.frames[0][0] > self.hold:
+        # Luôn giữ ít nhất 3 khung: máy chậm (1–2 khung/giây) vẫn cảnh báo được, chỉ trễ hơn
+        while len(self.frames) > 3 and t - self.frames[0][0] > self.hold:
             self.frames.popleft()
         if pct >= self.threshold:
             self.first_hit = self.first_hit if self.first_hit is not None else t
         elif all(p < self.threshold for _, p in self.frames):
             self.first_hit = None
-        span = t - self.frames[0][0] if self.frames else 0
-        if len(self.frames) < 3 or span < self.hold * 0.8:
+        if len(self.frames) < 3 or t - self.begin < self.hold * 0.8:
             return None
         mean = sum(p for _, p in self.frames) / len(self.frames)
+        self.peak = max(self.peak, mean)
         ratio = sum(p >= self.threshold for _, p in self.frames) / len(self.frames)
         if mean >= self.threshold and ratio >= self.min_ratio and t - self.last_alert >= self.cooldown:
             self.last_alert = t
@@ -119,6 +139,20 @@ def preprocess(frame, size):
 
 
 # --------------------------------------------------------------------------- camera
+def preprocess_wide(frame, size):
+    """Khung hình ngang: cắt 3 ô vuông trái – giữa – phải để không bỏ sót hai bên lớp học."""
+    import numpy as np
+    h, w = frame.shape[:2]
+    if w <= h * 1.1:
+        return preprocess(frame, size)
+    return np.concatenate([preprocess(frame[:, x:x + h], size) for x in (0, (w - h) // 2, w - h)])
+
+
+def most_suspicious(probs, alert_idx):
+    """Lấy ô có xác suất bạo lực cao nhất."""
+    return max(probs, key=lambda p: max(p[i] for i in alert_idx))
+
+
 class Camera:
     """Đọc camera ở luồng riêng, luôn giữ khung hình MỚI NHẤT (tránh trễ dồn của RTSP); tự kết nối lại khi rớt."""
 
@@ -172,6 +206,44 @@ class Camera:
             return (None, 0.0) if self.frame is None else (self.frame, self.stamp)
 
 
+# --------------------------------------------------------------------------- cấu hình
+class LiveConfig:
+    """Thông số đang dùng. Trang Giám sát trên web đổi thì chương trình đổi theo, không cần chạy lại."""
+
+    LIMITS = {"threshold": (50, 99), "hold_s": (0.5, 10), "ratio": (0.3, 1), "fps": (1, 15), "cooldown_s": (30, 600)}
+
+    def __init__(self, threshold, hold_s, ratio, fps, cooldown_s, wide):
+        self.threshold, self.hold_s, self.ratio = threshold, hold_s, ratio
+        self.fps, self.cooldown_s, self.wide = fps, cooldown_s, wide
+        self.updated_at = None  # None = đang dùng thông số dòng lệnh
+        self.detector = None
+
+    def bind(self, detector):
+        self.detector = detector
+        detector.configure(self.threshold, self.hold_s, self.ratio, self.cooldown_s)
+
+    def apply(self, c) -> bool:
+        """Nhận cấu hình từ web. Bỏ qua nếu thiếu hoặc sai để một phản hồi lỗi không làm hỏng việc giám sát."""
+        if not isinstance(c, dict) or c.get("updated_at") == self.updated_at:
+            return False
+        number = lambda v: isinstance(v, (int, float)) and not isinstance(v, bool)
+        if not number(c.get("updated_at")) or not isinstance(c.get("wide"), bool) or not all(
+                number(c.get(k)) and lo <= c[k] <= hi for k, (lo, hi) in self.LIMITS.items()):
+            print("⚠ Cấu hình từ web không hợp lệ, giữ cấu hình đang dùng")
+            return False
+        for k in self.LIMITS:
+            setattr(self, k, float(c[k]))
+        self.wide, self.updated_at = c["wide"], c["updated_at"]
+        if self.detector:
+            self.bind(self.detector)
+        print("✓ Dùng cấu hình trên web: " + self.text())
+        return True
+
+    def text(self):
+        return (f"ngưỡng {self.threshold:g}% · giữ {self.hold_s:g}s · {self.ratio * 100:.0f}% số khung · "
+                f"{self.fps:g} khung/s · nghỉ {self.cooldown_s:g}s · {'nhìn 3 ô' if self.wide else 'chỉ nhìn ô giữa'}")
+
+
 # --------------------------------------------------------------------------- website
 class Website:
     def __init__(self, base: str, password: str):
@@ -217,13 +289,19 @@ class Website:
         return None
 
 
-    def start_heartbeat(self, working, violence=True):
-        """Mỗi phút báo web là chương trình còn chạy; working() = camera có hình và AI đang xử lý."""
+    def start_heartbeat(self, working, violence=True, config=None, stats=None):
+        """Mỗi 30 giây báo web là chương trình còn chạy và nhận cấu hình mới.
+        working() = camera có hình và AI đang xử lý; stats() = {"fps", "peak"}."""
         def run():
             time.sleep(5)
             while True:
                 try:
-                    self._post("/api/admin/safety/heartbeat", {"working": bool(working()), "violence": violence})
+                    body = {"working": bool(working()), "violence": violence, **(stats() if stats else {})}
+                    if config and config.updated_at is not None:
+                        body["config_at"] = config.updated_at
+                    r = self._post("/api/admin/safety/heartbeat", body)
+                    if config and config.apply(r.get("config")):
+                        continue  # báo lại ngay để trang Giám sát biết cấu hình đã được nhận
                 except urllib.error.HTTPError as e:
                     if e.code == 401:
                         try:
@@ -233,8 +311,14 @@ class Website:
                             print("⚠ Không đăng nhập lại được website:", err)
                 except Exception as e:
                     print("⚠ Chưa báo được trạng thái camera lên web:", e)
-                time.sleep(60)
+                time.sleep(30)
         threading.Thread(target=run, daemon=True).start()
+
+
+def rate(times) -> float:
+    """Số khung mỗi giây tính từ các mốc thời gian gần nhất."""
+    ts = list(times)
+    return round((len(ts) - 1) / (ts[-1] - ts[0]), 1) if len(ts) > 1 and ts[-1] > ts[0] else 0.0
 
 
 def beep():
@@ -246,19 +330,40 @@ def beep():
         print("\a\a\a", end="", flush=True)
 
 
+def camera_source(given):
+    """Link camera: lấy từ --camera; không có thì đọc link_camera.txt cạnh chương trình, lần đầu hỏi rồi lưu lại.
+    Link có mật khẩu camera nên chỉ nằm trên laptop này, không gửi lên web."""
+    if given:
+        return given
+    f = Path(__file__).resolve().with_name("link_camera.txt")
+    link = f.read_text(encoding="utf-8-sig").strip().strip('"') if f.exists() else ""
+    if not link:
+        link = input("Dán link RTSP của camera rồi nhấn Enter (chỉ hỏi lần đầu): ").strip().strip('"')
+        if not link:
+            raise SystemExit("Chưa có link camera")
+        f.write_text(link, encoding="utf-8")
+        print(f"✓ Đã lưu link vào {f.name} trên máy này. Muốn đổi camera thì xóa tệp đó.")
+    return link
+
+
 # --------------------------------------------------------------------------- chạy
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--camera", required=True, help='link RTSP/HTTP của camera IP, hoặc số webcam (0)')
+    ap.add_argument("--camera", help="link RTSP/HTTP của camera IP, hoặc số webcam (0); bỏ trống thì dùng link_camera.txt")
     ap.add_argument("--model", required=True, help="thư mục mô hình (Colab hoặc Teachable Machine Keras)")
     ap.add_argument("--web", help="địa chỉ website, ví dụ https://smartclassai-thpthothiky.netlify.app")
-    ap.add_argument("--threshold", type=float, default=80, help="ngưỡng %% (mặc định 80)")
-    ap.add_argument("--hold", type=float, default=2.0, help="giây giữ ổn định (mặc định 2)")
+    ap.add_argument("--threshold", type=float, default=75, help="ngưỡng %% coi là bạo lực (mặc định 75)")
+    ap.add_argument("--hold", type=float, default=1.5, help="giây giữ ổn định (mặc định 1,5)")
+    ap.add_argument("--ratio", type=float, default=0.5, help="tỉ lệ khung hình phải vượt ngưỡng, 0–1 (mặc định 0.5)")
+    ap.add_argument("--center-only", action="store_true", help="chỉ nhìn ô vuông giữa hình như bản cũ (ít báo nhầm hơn)")
+    ap.add_argument("--cooldown", type=float, default=30, help="giây nghỉ giữa hai cảnh báo (mặc định 30)")
+    ap.add_argument("--local-config", action="store_true", help="có --web nhưng vẫn dùng thông số dòng lệnh, không lấy cấu hình trên web")
     ap.add_argument("--alert-labels", default="bao_luc", help="nhãn gây cảnh báo, cách nhau dấu phẩy")
     ap.add_argument("--fps", type=float, default=5, help="số khung AI xử lý mỗi giây (mặc định 5)")
     ap.add_argument("--show", action="store_true", help="hiện cửa sổ xem camera (nhấn q để thoát)")
     args = ap.parse_args(argv)
 
+    source = camera_source(args.camera)
     web = None
     if args.web:
         if not args.web.startswith("https://") and not args.web.startswith("http://127.0.0.1"):
@@ -269,15 +374,18 @@ def main(argv=None):
 
     print("Đang tải mô hình…")
     model, labels, size = load_model(args.model)
-    det = ViolenceDetector(labels, args.alert_labels.split(","), args.threshold, args.hold)
-    print(f"✓ Mô hình: {labels} · ảnh {size}px · ngưỡng {args.threshold}% trong {args.hold}s")
-    cam = Camera(args.camera)
-    last_ai = [0.0]
+    det = ViolenceDetector(labels, args.alert_labels.split(","))
+    cfg = LiveConfig(args.threshold, args.hold, args.ratio, max(0.5, args.fps), args.cooldown, not args.center_only)
+    cfg.bind(det)
+    print(f"✓ Mô hình: {labels} · ảnh {size}px\n  {cfg.text()}")
+    cam = Camera(source)
+    last_ai, speed = [0.0], [0.0]
     if web:
-        web.start_heartbeat(lambda: time.time() - last_ai[0] < 10)
+        web.start_heartbeat(lambda: time.time() - last_ai[0] < 10, config=None if args.local_config else cfg,
+                            stats=lambda: {"fps": round(speed[0], 1), "peak": det.take_peak()})
 
     import cv2
-    period, last_stamp, shown_until = 1.0 / max(0.5, args.fps), 0.0, 0.0
+    last_stamp, shown_until = 0.0, 0.0
     n, t_fps = 0, time.time()
     try:
         while True:
@@ -290,13 +398,15 @@ def main(argv=None):
                 time.sleep(0.1)
                 continue
             last_stamp = stamp
-            probs = model(preprocess(frame, size), training=False).numpy()[0]
+            views = preprocess_wide(frame, size) if cfg.wide else preprocess(frame, size)
+            probs = most_suspicious(model(views, training=False).numpy(), det.alert_idx)
             alert = det.update(probs, t0)
             last_ai[0] = time.time()
             n += 1
             if t0 - t_fps >= 5:
                 top = int(probs.argmax())
-                print(f"{time.strftime('%H:%M:%S')}  {n / (t0 - t_fps):.1f} khung/s  "
+                speed[0] = n / (t0 - t_fps)
+                print(f"{time.strftime('%H:%M:%S')}  {speed[0]:.1f} khung/s  "
                       f"đoán: {labels[top]} {probs[top] * 100:.0f}%  mức nghi ngờ {det.level():.0f}%")
                 n, t_fps = 0, t0
             if alert:
@@ -309,14 +419,14 @@ def main(argv=None):
             if args.show:
                 view = frame.copy()
                 lvl = det.level()
-                color = (0, 0, 255) if lvl >= args.threshold or t0 < shown_until else (0, 160, 0)
+                color = (0, 0, 255) if lvl >= cfg.threshold or t0 < shown_until else (0, 160, 0)
                 cv2.rectangle(view, (0, 0), (view.shape[1], 44), (20, 20, 20), -1)
                 text = "CANH BAO: NGHI CO XO XAT" if t0 < shown_until else f"Muc nghi ngo {lvl:.0f}%"
                 cv2.putText(view, text, (12, 31), cv2.FONT_HERSHEY_SIMPLEX, 0.9, color, 2)
                 cv2.imshow("Smart Class AI - phat hien bao luc (q: thoat)", view)
                 if cv2.waitKey(1) & 0xFF == ord("q"):
                     break
-            time.sleep(max(0.0, period - (time.time() - t0)))
+            time.sleep(max(0.0, 1.0 / cfg.fps - (time.time() - t0)))
     except KeyboardInterrupt:
         pass
     finally:

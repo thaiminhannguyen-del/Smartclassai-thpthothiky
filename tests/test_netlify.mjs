@@ -53,12 +53,12 @@ globalThis.fetch = async (u, o) => String(u).startsWith('https://bot-api.zalopla
 const z = await netlify({...VARS, ZALO_BOT_TOKEN: '1:test'}), Z = [z.instance(), z.instance()];
 await call(Z[0], '/api/device/sync', one(), K);
 const {createDatabase} = await import('../netlify/lib/store.mjs'), db = await createDatabase(z.store, z.migrations).session();
-await db.DB.prepare("INSERT INTO zalo_links(kind,ref,chat_id,linked_at) VALUES('admin','admin','chat-1',1)").run(); await db.commit(); db.close();
+await db.DB.prepare("INSERT INTO notify_links(channel,kind,ref,address,linked_at) VALUES('zalo','admin','admin','chat-1',1)").run(); await db.commit(); db.close();
 const late = [], t0 = Date.now(), fire = await Promise.all([...Array(4)].map((_, i) => call(Z[i % 2], '/api/device/sync', i % 2 ? one() : two({flame: true}), {...K, ctx: {waitUntil: p => late.push(p)}})));
 const took = Date.now() - t0; await Promise.all(late);
 ck(fire.every(r => r.status === 200), 'báo cháy: ' + fire.map(r => r.status)); ck(sent === 1, 'số tin Zalo: ' + sent);
 const check = await createDatabase(z.store, z.migrations).session();
-ck((await check.DB.prepare('SELECT last_ok FROM zalo_links').first()).last_ok > 0, 'kết quả gửi được lưu sau cùng'); ck((await check.DB.prepare('SELECT COUNT(*) AS n FROM alarms').first()).n === 1, 'một dòng cảnh báo'); check.close();
+ck((await check.DB.prepare('SELECT last_ok FROM notify_links').first()).last_ok > 0, 'kết quả gửi được lưu sau cùng'); ck((await check.DB.prepare('SELECT COUNT(*) AS n FROM alarms').first()).n === 1, 'một dòng cảnh báo'); check.close();
 ck(!(await call(Z[0], '/api/device/sync', one(), K)).body.idle, 'đang báo cháy: gửi nhanh');
 await z.stop();
 

@@ -79,7 +79,7 @@ await tap(hs, 'Đăng xuất'); await has(hs, 'Bạn là ai?'); ck(await hs.eval
 await hs.goto(REAL + '/hoc-tap#hoi'); await has(hs, 'Bạn là ai?'); ck(true, 'chưa đăng nhập không vào được');
 
 /* 5b. Zalo khi web chưa có bot */
-await gv.goto(REAL + '/hoc-tap#zalo'); await has(gv, 'Quản trị viên chưa kết nối Zalo Bot'); ck(true, 'chưa có bot thì nói rõ');
+await gv.goto(REAL + '/hoc-tap#thong-bao'); await has(gv, 'Quản trị viên chưa kết nối kênh gửi tin nào'); ck(true, 'chưa có bot thì nói rõ');
 
 /* 6. Service worker: mở được khi mất mạng */
 const sw = await open({serviceWorkers: 'allow'}); await sw.goto(REAL + '/#home'); await sw.evaluate(() => navigator.serviceWorker.ready); await sw.waitForFunction(() => navigator.serviceWorker.controller);
@@ -91,7 +91,13 @@ for (const t of ['Bài học', 'Bài tập', 'Học bù', 'Hỏi']) { await tap(
 await d.fill('#q', 'Câu hỏi từ bản demo'); await tap(d, 'Gửi câu hỏi'); await has(d, 'Câu hỏi từ bản demo'); await tap(d, 'Đăng xuất'); await has(d, 'Bạn là ai?'); await d.locator('[data-go=vao-giao-vien]').click(); await tap(d, 'Đăng nhập'); await has(d, 'Nên giảng lại'); await shot(d, 'demo-gv');
 for (const t of ['Giao bài', 'Hỏi đáp', 'Trên lớp', 'Tài khoản']) { await tap(d, t); await shot(d, 'demo-gv-' + t.replace(/\W/g, '')); }
 await tap(d, 'Hỏi đáp'); await has(d, 'Câu hỏi từ bản demo'); await d.getByRole('link', {name: 'Điều khiển lớp'}).click(); await d.waitForFunction(() => document.querySelector('#auth-toggle').textContent === 'Đăng xuất'); ck(!await d.locator('#role-gate').isVisible(), 'demo: giáo viên sang trang điều khiển');
-await d.goto(DEMO + '/hoc-tap.html#zalo'); await has(d, 'Chưa liên kết.'); await tap(d, 'Lấy mã liên kết'); await has(d, /DEMO-/); await shot(d, 'demo-zalo-ma'); await d.getByText('Đang nhận tin', {exact: true}).waitFor({timeout: 15000}); await shot(d, 'demo-zalo');
-await tap(d, 'Tổng kết'); await tap(d, 'Báo phụ huynh'); await tap(d, 'Bấm lần nữa để gửi Zalo'); await has(d, 'Đã báo phụ huynh'); ck(true, 'demo báo phụ huynh');
+await d.goto(DEMO + '/hoc-tap.html#thong-bao'); await has(d, 'Kênh của tôi'); await d.locator('[data-a="nlink:telegram"]').click(); await has(d, /DEMO-/); await shot(d, 'demo-thong-bao-ma'); await d.getByText('Đang nhận tin', {exact: true}).waitFor({timeout: 15000});
+await d.uncheck('#ch-telegram-attendance'); await has(d, 'Đã lưu'); await d.reload(); await has(d, 'Kênh của tôi'); ck(!await d.isChecked('#ch-telegram-attendance') && await d.isChecked('#ch-telegram-alert'), 'nhớ loại tin từng kênh');
+await d.fill('#mail-me', 'co.lan@example.com'); await tap(d, 'Gửi thư xác nhận'); await has(d, 'Đã gửi thư xác nhận tới co.lan@example.com.'); await has(d, 'Đang nhận tin ở co.lan@example.com'); 
+await tap(d, 'Cài đặt'); await d.locator('.plist input[type=email]').fill('ph@example.com'); await shot(d, 'demo-thong-bao'); await d.locator('.plist form button').click(); await has(d, 'Đã gửi thư xác nhận tới ph@example.com.'); ck(true, 'email phụ huynh');
+await tap(d, 'Tổng kết'); await tap(d, 'Báo phụ huynh'); await tap(d, 'Bấm lần nữa để gửi'); await has(d, 'Đã báo phụ huynh'); ck(true, 'demo báo phụ huynh');
+/* 8. Quản trị xem cách cài kênh gửi */
+const ad = await open(); await ad.goto(REAL + '/hoc-tap#vao-giao-vien'); await login(ad, 'admin', 'TEST_ONLY_PASSWORD'); await has(ad, 'Nên giảng lại'); await tap(ad, 'Tài khoản'); await tap(ad, 'Nhận thông báo'); await has(ad, 'Kênh gửi của web');
+for (const c of ['Zalo', 'Telegram', 'Email']) await ad.locator('summary', {hasText: c}).click(); await has(ad, 'TELEGRAM_BOT_TOKEN'); ck(await ad.locator('[data-a^=nsetup]:disabled').count() === 3, 'chưa có khóa thì chưa kết nối được'); await shot(ad, 'admin-thong-bao');
 ck(errors.length === 0, errors.join('\n'));
 await browser.close(); s1.close(); s2.close(); console.log('PASS', n, 'LMS browser checks; real Worker code, SQLite only, no Cloudflare.'); process.exit(0);

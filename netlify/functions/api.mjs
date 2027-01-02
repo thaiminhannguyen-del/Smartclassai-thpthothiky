@@ -3,7 +3,7 @@ import {getStore} from '@netlify/blobs';
 import migrations from '../lib/migrations.gen.mjs';
 import {createServer} from '../lib/server.mjs';
 
-const NAMES = ['ADMIN_PASSWORD', 'DEVICE_TOKEN', 'CAMERA_PUBLIC_URL', 'ZALO_BOT_TOKEN'];
+const NAMES = ['ADMIN_PASSWORD', 'DEVICE_TOKEN', 'CAMERA_PUBLIC_URL', 'ZALO_BOT_TOKEN', 'TELEGRAM_BOT_TOKEN', 'MAIL_URL', 'MAIL_SECRET'];
 const vars = () => Object.fromEntries(NAMES.map(k => [k, (Netlify.env.get(k) || '').trim()]));
 const servers = new Map();
 // Khóa vào kho Blobs được Netlify cấp mới theo từng lần gọi và hết hạn sau ít phút, nên phải mở kho lại mỗi lần dùng.

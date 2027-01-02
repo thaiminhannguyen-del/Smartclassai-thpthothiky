@@ -18,7 +18,7 @@ Giao diện, máy chủ API và dữ liệu đều nằm ở https://smartclassa
    | `ADMIN_PASSWORD` | mật khẩu quản trị, tự đặt, nên dài từ 12 ký tự |
    | `DEVICE_TOKEN` | **giống hệt** dòng `DEVICE_TOKEN` trong chương trình của hai mạch |
 
-   Tùy chọn: `ZALO_BOT_TOKEN` (nhắn Zalo), `CAMERA_PUBLIC_URL`. Không đưa các giá trị này lên GitHub.
+   Tùy chọn: `ZALO_BOT_TOKEN`, `TELEGRAM_BOT_TOKEN`, `MAIL_URL`, `MAIL_SECRET` (thông báo, xem `HUONG_DAN_THONG_BAO.md`), `CAMERA_PUBLIC_URL`. Không đưa các giá trị này lên GitHub.
 2. Merge pull request vào `main`. Netlify tự đăng bản mới. Thêm hoặc đổi biến sau khi đăng thì phải bấm **Trigger deploy** một lần.
 3. Mở `https://smartclassai-thpthothiky.netlify.app/api/health`. Thấy `"ok":true` là xong. Mục nào `false` là còn thiếu mục đó.
 4. Nạp lại **cả hai mạch** (`ohstem/main.py`, `ohstem/main_mach_2.py`). Địa chỉ nằm ở dòng `WEB_URL`. Serial in `HTTPS sync OK` là mạch 1 đã gửi được; `Web HTTP 401` là sai khóa, `Web HTTP 503` là thiếu biến môi trường.
