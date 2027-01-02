@@ -17,6 +17,7 @@ HTTP_TIMEOUT = 4
 from pins import *
 from yolo_uno import *
 import yolo_uno
+import machine
 import network
 import socket
 import ssl
@@ -37,8 +38,9 @@ SMOKE_PIN = None         # Chua co MQ-2. Khi da cam MQ-2 vao cong A3-A2: doi tha
 FLAME_PIN = D3_PIN
 BUZZER_PIN = D5_PIN
 
-FLAME_ON_VALUE = 1       # Module lua OhStem: co lua = 1. Loai khac thuong nguoc lai: doi thanh 0.
-BUZZER_PWM = False       # Neu coi chi "tach" mot tieng ma khong keu: doi thanh True.
+FLAME_ON_VALUE = 0       # Mach that 02/01/2027: KHONG co lua ma chan doc 1, nen co lua = 0.
+                         # BAT BUOC thu bang lua that: dua lua lai gan ma Serial van in "Lua: False" thi doi thanh 1.
+BUZZER_HZ = 2500         # Coi OhStem can tin hieu PWM khoang 2,5 kHz moi keu. Coi chi can bat/tat: doi thanh 0.
 SMOKE_THRESHOLD = 40     # %; web gui nguong moi xuong
 NOISE_LIMIT = 40         # %; on trung binh 5 giay tu muc nay -> nhac trat tu (web gui nguong moi xuong)
 NOISE_AGAIN_MS = 30000   # nhac cach nhau it nhat 30 giay
@@ -58,6 +60,10 @@ sound_in = Pins(SOUND_PIN) if SOUND_PIN is not None else None
 smoke_in = Pins(SMOKE_PIN) if SMOKE_PIN is not None else None
 flame_in = Pins(FLAME_PIN) if FLAME_PIN is not None else None
 buzzer = Pins(BUZZER_PIN) if BUZZER_PIN is not None else None
+tone = None
+if buzzer is not None and BUZZER_HZ:
+    try: tone = machine.PWM(machine.Pin(BUZZER_PIN), freq=BUZZER_HZ, duty=0)
+    except Exception as exc: print('Coi PWM:', exc)   # khong tao duoc thi dung PWM cua thu vien OhStem
 wifi = network.WLAN(network.STA_IF)
 
 state = {'air_pct': None, 'sound_pct': None, 'smoke_pct': None, 'flame': None,
@@ -66,6 +72,7 @@ state = {'air_pct': None, 'sound_pct': None, 'smoke_pct': None, 'flame': None,
 boot_tick = time.ticks_ms()
 warm = False
 flame_count = 0
+flame_raw = None
 sound_peak = None
 sound_peaks = []
 pending_acks = []
@@ -77,7 +84,8 @@ shutdown = False
 def write_buzzer(on):
     on = bool(on)
     if buzzer is None or on == state['buzzer_on']: return
-    if BUZZER_PWM: buzzer.write_analog(512 if on else 0)
+    if tone is not None: tone.duty(512 if on else 0)
+    elif BUZZER_HZ: buzzer.write_analog(512 if on else 0)
     else: buzzer.write_digital(1 if on else 0)
     state['buzzer_on'] = on
     if not on: state['buzz_off'] = time.ticks_ms()
@@ -106,14 +114,17 @@ def recent(key, tick, hold):
 
 def sample(tick):
     # Goi moi 100 ms.
-    global warm, flame_count
+    global warm, flame_count, flame_raw
     if not warm and time.ticks_diff(tick, boot_tick) >= MQ_WARMUP_MS: warm = True
     if warm:
         state['smoke_pct'] = smooth(state['smoke_pct'], read_pct(smoke_in))
         state['air_pct'] = smooth(state['air_pct'], read_pct(air_in))
     if flame_in is not None:
         try:
-            flame_count = min(FLAME_SAMPLES, flame_count + 1) if flame_in.read_digital() == FLAME_ON_VALUE else 0
+            raw = flame_in.read_digital()
+            if raw != flame_raw: print('Chan lua D3 doi:', flame_raw, '->', raw)   # de thu cam bien
+            flame_raw = raw
+            flame_count = min(FLAME_SAMPLES, flame_count + 1) if raw == FLAME_ON_VALUE else 0
             if flame_count >= FLAME_SAMPLES: state['flame_tick'] = tick
             state['flame'] = recent('flame_tick', tick, FLAME_HOLD_MS)
         except Exception as exc:
@@ -580,7 +591,7 @@ async def task_led():
 async def task_print():
     # In so do ra Serial moi 5 giay de kiem tra day va chon nguong.
     while not shutdown:
-        print('Khoi:', state['smoke_pct'], 'KK:', state['air_pct'], 'On:', state['sound_pct'], 'Lua:', state['flame'], 'Muc:', state['level'], 'Mach 1:', peer_data(time.ticks_ms()))
+        print('Khoi:', state['smoke_pct'], 'KK:', state['air_pct'], 'On:', state['sound_pct'], 'Lua:', state['flame'], '(chan D3 = %s)' % flame_raw, 'Coi:', state['buzzer_on'], 'Muc:', state['level'], 'Mach 1:', peer_data(time.ticks_ms()))
         await asleep_ms(5000)
 
 
@@ -615,7 +626,9 @@ yolo_uno.deinit = deinit
 
 async def main():
     print('SCAI V6 MACH 2: A0 MQ-135, A1 am thanh, D3 lua, D5 coi, MQ-2:' + ('chua co' if SMOKE_PIN is None else 'A2'))
-    if buzzer is not None: buzzer.write_digital(0)
+    state['buzzer_on'] = True
+    write_buzzer(False)
+    state['test_until'] = time.ticks_add(time.ticks_ms(), 300)   # bip mot tieng khi mo nguon: biet coi con tot
     create_task(task_sample())
     create_task(task_buzzer())
     create_task(task_led())

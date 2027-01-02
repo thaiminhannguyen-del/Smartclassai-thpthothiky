@@ -8,7 +8,7 @@ ck, clock, pins = g['ck'], g['clock'], g['pins']
 val = {}
 class In(g['Pin']):
     def read_analog_percent(self): return val.get(self.pin, 5)
-    def read_digital(self): return val.get(self.pin, 0)
+    def read_digital(self): return 1 - val.get(self.pin, 0)   # module that: khong lua = 1, co lua = 0
 pins.Pins = In
 path = g['ROOT'] / 'ohstem/main_mach_2.py'
 def boot(mq2=True):
@@ -78,6 +78,19 @@ m['apply_command']({'target': 'buzzer', 'value': 'mute'}); ck(sound(80, 100)[0] 
 for k in ('air_in', 'sound_in', 'smoke_in', 'flame_in', 'buzzer'): m[k] = None
 s.update(air_pct=None, sound_pct=None, smoke_pct=None, flame=None); run(m, 1000); m['sample_sound'](); m['close_sound_second']()
 snap = m['snapshot'](); ck(set(snap['readings']) == {'wifi_rssi'} and snap['controls'] == {'buzzer_wired': False, 'buzzer_on': False}, 'chua lap thi khong gui')
+# coi OhStem: PWM 2,5 kHz, khong dung muc bat/tat
+import sys
+made = []
+class PWM:
+    def __init__(self, pin, freq, duty): self.pin, self.freq, self.log = pin, freq, [duty]; made.append(self)
+    def duty(self, v): self.log.append(v)
+sys.modules['machine'].Pin = lambda n: n; sys.modules['machine'].PWM = PWM
+w = boot(False); w['buzzer'].writes.clear(); val[pins.D3_PIN] = 1; run(w, 1000); val[pins.D3_PIN] = 0; run(w, 4000)
+ck(made[0].pin == pins.D5_PIN and made[0].freq == 2500 and made[0].log == [0, 512, 0] and not w['buzzer'].writes, 'coi keu bang PWM 2,5 kHz roi tat han')
+del sys.modules['machine'].PWM; w = boot(False); ck(w['tone'] is None, 'may khong tao duoc PWM rieng')
+val[pins.D3_PIN] = 1; run(w, 1000); ck(w['buzzer'].analog == 512, 'dung PWM cua thu vien OhStem')
+# mac dinh cua mach that: chan D3 = 1 khi khong co lua thi khong bao
+w = boot(False); ck(run(w, 20000) == 0 and w['state']['flame'] is False and w['flame_raw'] == 1, 'chan D3 = 1: khong co lua, coi im')
 # phan HTTPS chep nguyen tu mach 1: sua mot ben phai sua ca hai
 a, b = (g['ROOT'] / 'ohstem/main.py').read_text(encoding='utf-8'), path.read_text(encoding='utf-8')
 cut = lambda t: t[t.index('def _write_all('):t.index('async def join_wifi')]

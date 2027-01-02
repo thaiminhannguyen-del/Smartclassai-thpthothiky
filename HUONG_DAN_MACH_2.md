@@ -30,8 +30,8 @@ Cổng ghi đúng như chữ in trên mạch. Hàng vàng là cổng A, hàng tr
 |---|---|---|---|
 | Chất lượng không khí MQ-135 (OHA0031) | vàng **A1-A0** | A0 | 0–100 %, càng cao càng kém |
 | Cảm biến âm thanh (OHA0025) | vàng **A2-A1** | A1 | 0–100 %, độ ồn |
-| Cảm biến lửa (OHA0047) | trắng **D4-D3** | D3 | có lửa = 1 |
-| Còi báo (OHA0230) | trắng **D6-D5** | D5 | bật/tắt |
+| Cảm biến lửa (OHA0047) | trắng **D4-D3** | D3 | có lửa = 0 (đo trên mạch thật: không lửa = 1) |
+| Còi báo (OHA0230) | trắng **D6-D5** | D5 | PWM 2,5 kHz |
 | Khói/gas MQ-2, **chưa có** | vàng **A3-A2**, để trống | tắt (`None`) | 0–100 % |
 
 Khi có MQ-2: cắm vào cổng A3-A2, đổi `SMOKE_PIN = None` thành `SMOKE_PIN = A2_PIN` rồi nạp lại.
@@ -75,8 +75,8 @@ Ngưỡng có sẵn (khói 40 %, không khí 35 %, ồn 20/40 %) chỉ là đi�
 
 1. MQ mới mua nên cắm điện liên tục khoảng 24–48 giờ trước khi lấy số liệu cho báo cáo.
 2. Ghi số khói khi không khí sạch trong 5 phút, rồi đặt ngưỡng cao hơn số lớn nhất khoảng 15 %. Chỉnh ở web, mục **Cài đặt**.
-3. Thử lửa bằng bật lửa cách cảm biến 30–50 cm, **có giáo viên bên cạnh**, xa giấy và rèm. Nếu lúc bình thường web báo "CÓ LỬA" thì đổi `FLAME_ON_VALUE = 0`.
-4. Bấm "Thử còi". Nếu còi chỉ "tách" một tiếng thì đổi `BUZZER_PWM = True`.
+3. **Bắt buộc thử bằng lửa thật** sau khi nạp: bật lửa cách cảm biến 30–50 cm, có giáo viên bên cạnh, xa giấy và rèm. Serial phải in `Chan lua D3 doi: 1 -> 0`, rồi `Lua: True`. Nếu số ở chân D3 có đổi mà vẫn `Lua: False` thì đổi `FLAME_ON_VALUE = 1`. Nếu số không đổi thì xem lại dây, cổng D4-D3, và vặn biến trở trên module nếu có.
+4. Mở nguồn mạch 2, còi bíp một tiếng ngắn là còn tốt. Còi dùng tín hiệu PWM 2,5 kHz (`BUZZER_HZ`). Không nghe bíp thì xem lại cổng D6-D5.
 
 ## Nói đúng trong báo cáo
 
