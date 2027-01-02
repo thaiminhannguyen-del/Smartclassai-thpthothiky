@@ -18,8 +18,11 @@ Thêm khóa ở Netlify ▸ **Project configuration** ▸ **Environment variable
 2. Chép token BotFather gửi lại.
 
 ### Zalo: `ZALO_BOT_TOKEN`
-1. Trong Zalo, tìm **Zalo Bot Manager**, chọn Tạo bot. Tên bắt đầu bằng "Bot".
-2. Chép token Zalo nhắn lại.
+1. Mở **Zalo Bot Creator** bằng một trong các cách:
+   - Điện thoại: mở https://zalo.me/s/botcreator, hoặc tìm tài khoản chính thức **Zalo Bot Manager** trong Zalo rồi chọn **Tạo bot** ở menu cuối khung chat.
+   - Máy tính: mở https://bot.zaloplatforms.com/docs/create-bot và quét mã QR bằng Zalo.
+2. Đặt tên bắt đầu bằng "Bot", viết vài câu mô tả, bấm **Tạo Bot**.
+3. Chép token Zalo nhắn lại.
 
 ### Email: `MAIL_URL` và `MAIL_SECRET`
 Thư gửi từ chính Gmail của bạn, qua Google Apps Script.
