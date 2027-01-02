@@ -88,13 +88,15 @@ mỗi 3 giây, mở bằng Chrome qua mọi trang, đăng nhập, mở phiên đ
 - Điện năng: thêm “Công suất máy lạnh lớp thật (W)” (mặc định 1.000 W) trong Cài đặt; chỉ cộng giờ chạy khi máy lạnh đã nối dây.
 - Trợ lý AI trả lời theo 2 mức: “nóng vừa → chỉ bật quạt”, “nóng cao → bật máy lạnh, tắt quạt”.
 
-**Chưa nối dây.** Trong `ohstem/main.py` đặt `AC_PIN = None`, nên firmware chỉ tính trạng thái và báo lên web
-(web ghi “chưa nối dây”), không xuất tín hiệu ra chân nào; sơ đồ chân V5 giữ nguyên. Khi lắp thật:
-1. Chọn một chân còn trống (không trùng D3, D7, D9, D10, D12, D13, A0–A3) và đặt `AC_PIN = D4_PIN` (ví dụ).
-2. Dùng **module relay 5 V có cách ly quang** để đóng/ngắt một máy lạnh mini hoặc quạt làm mát mô phỏng chạy điện áp thấp,
-   hoặc **module phát hồng ngoại (IR)** để bật/tắt máy lạnh thật bằng tín hiệu remote (cần thêm code gửi mã IR).
-3. **Không bao giờ nối trực tiếp điện 220 V vào mô hình hay YOLO UNO.** Máy lạnh thật trong lớp phải do thợ điện lắp
-   qua CB/contactor đúng tải; học sinh chỉ điều khiển qua IR hoặc module đã được giáo viên kiểm tra.
+**Máy lạnh mô phỏng nằm ở mạch 2** (từ 02/01/2027): quạt mini cắm cổng D8-D7, bật/tắt theo lệnh của mạch 1, xem `HUONG_DAN_MACH_2.md`.
+Khi web ghi “Chưa thấy quạt máy lạnh” thì quạt thường vẫn chạy dù nhiệt độ đã tới ngưỡng máy lạnh.
+**Không bao giờ nối trực tiếp điện 220 V vào mô hình hay YOLO UNO.**
+
+## Điều khiển tay, ngưỡng và hẹn giờ (02/01/2027)
+- Bấm nút thì web hiện ngay điều vừa chọn kèm “Đang gửi tới mạch…”, rồi báo đã thực hiện, bị từ chối hoặc không trả lời. Trong 30 giây sau một lệnh, mạch nghỉ 0,6 giây giữa hai lần hỏi web (bình thường 2 giây, không ai xem 12 giây).
+- Chuyển sang Thủ công thì đèn, quạt, máy lạnh giữ nguyên trạng thái đang chạy.
+- Mỗi thiết bị có thanh ngưỡng riêng: đèn, quạt, máy lạnh, thùng rác, không khí, khói, nhiệt độ tăng nhanh, còi nhắc trật tự.
+- Hẹn giờ: `worker/src/timers.js`, migration `0013_timers.sql`, API `GET/POST /api/admin/timers`. Máy chủ xét giờ mỗi lần mạch gửi số đo nên không cần cron.
 
 Cơ sở dữ liệu: migration `0005_v6_ac.sql` chỉ THÊM 3 cột (`ac_mode`, `ac_on`, `ac_wired`) vào bảng `telemetry`.
 Sao lưu D1 trước khi chạy như mục Triển khai. Mạch chưa nạp firmware mới vẫn đồng bộ bình thường (web để trống máy lạnh).

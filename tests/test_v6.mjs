@@ -6,7 +6,7 @@ import {DatabaseSync} from 'node:sqlite';
 import worker from '../worker/src/index.js';
 const root=new URL('../',import.meta.url),sql=new DatabaseSync(':memory:');
 sql.exec('PRAGMA foreign_keys=ON;');
-for(const m of ['0001_lhtm.sql','0002_mqtt_config.sql','0003_attendance_sessions.sql','0004_v6_classroom.sql','0005_v6_ac.sql','0010_board2_safety.sql'])sql.exec(readFileSync(new URL(`worker/migrations/${m}`,root),'utf8'));
+for(const m of ['0001_lhtm.sql','0002_mqtt_config.sql','0003_attendance_sessions.sql','0004_v6_classroom.sql','0005_v6_ac.sql','0010_board2_safety.sql','0013_timers.sql'])sql.exec(readFileSync(new URL(`worker/migrations/${m}`,root),'utf8'));
 const DB={prepare(q){function stmt(args=[]){return {bind(...a){return stmt(a)},async first(){return sql.prepare(q).get(...args)||null},async all(){return {results:sql.prepare(q).all(...args)}},async run(){const r=sql.prepare(q).run(...args);return {meta:{changes:r.changes}}}};}return stmt();}};
 const env={DB,ASSETS:{fetch:async()=>new Response('static')},ADMIN_PASSWORD:'TEST_ONLY_PASSWORD',DEVICE_TOKEN:'TEST_ONLY_TOKEN'};
 const host='https://lhtm.example';let cookie='',n=0;
@@ -130,7 +130,7 @@ r=await api('/api/public/chat','POST',{message:'nóng không'});ck(/chỉ bật 
 await sync({readings:{temperature:34},controls:{...acc,ac_on:true,ac_wired:false}});
 const e2=(await api('/api/public/energy?days=1')).body.days[0].ac;clock+=20000;await sync({readings:{temperature:34},controls:{...acc,ac_on:true,ac_wired:false}});
 ck((await api('/api/public/energy?days=1')).body.days[0].ac===e2,'chưa nối dây -> không cộng điện máy lạnh');
-r=await api('/api/public/chat','POST',{message:'nóng không'});ck(/chưa được nối dây/.test(r.body.reply),'chat báo máy lạnh chưa nối dây');
+r=await api('/api/public/chat','POST',{message:'nóng không'});ck(/quạt thường vẫn chạy/.test(r.body.reply),'chat báo máy lạnh chưa nối dây');
 // Mất kết nối: ẩn số đo cũ
 clock+=60000;r=await api('/api/public/status');ck(r.body.online===false&&r.body.temperature===null&&r.body.co2_ppm===null&&r.body.alarm_level===0,'mất kết nối -> ẩn số đo cũ');
 r=await api('/api/public/chat','POST',{message:'nhiệt độ?'});ck(/ngoại tuyến/.test(r.body.reply)&&!/\d+,\d+ °C/.test(r.body.reply),'chat khi mất kết nối: không đưa số cũ');

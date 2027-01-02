@@ -37,6 +37,8 @@ with tempfile.TemporaryDirectory() as tmp:
     m['apply_web_config']({'fan_temp_threshold': 30, 'ac_temp_threshold': 33})
     ck(m['AC_TEMP_THRESHOLD'] == 33 and m['ac_out'] is None, 'AC threshold from web, AC_PIN chua noi')
     s.update(system_active=True, fan_mode='auto', ac_mode='auto', ac_on=False, ac_manual=False)
+    s['temperature'] = 35; m['apply_outputs'](); ck(s['ac_on'] and s['fan_pct'] == 100, 'chua co quat may lanh: quat thuong van chay')
+    s['ac_on'] = False; m['link'].update(data={'ac': False}, tick=clock[0])   # mach 2 bao co quat may lanh
     for t, fan, ac, lbl in ((29, 0, False, '29C: khong bat gi'), (31, 100, False, '31C: chi quat'), (33, 0, True, '33C: may lanh, tat quat'),
                             (32.5, 0, True, '32.5C: van giu may lanh (tre 1 do)'), (31.9, 100, False, '31.9C: tat may lanh, quay lai quat'), (None, 0, False, 'mat so do: may lanh giu trang thai, quat nhu V5')):
         s['temperature'] = t; m['apply_outputs'](); ck(s['fan_pct'] == fan and s['ac_on'] == ac, lbl)
@@ -52,9 +54,18 @@ with tempfile.TemporaryDirectory() as tmp:
     ck(m['apply_command']({'target': 'ac_mode', 'value': 'auto'}) == 'ok' and not s['ac_on'], 'tu dong lai: 20C tat may lanh')
     m['local_disable'](); ck(not s['ac_on'] and s['fan_pct'] == 0, 'tat he thong -> tat may lanh')
     ck(m['apply_command']({'target': 'ac', 'value': True}) == 'rejected', 'he thong tat: tu choi bat may lanh')
-    m['local_enable']()
+    m['local_enable'](); ck(m['snapshot']()['controls']['ac_wired'] is True, 'mach 2 co quat may lanh'); m['link'].update(data=None, tick=None)
     snap = m['snapshot']()
     ck(snap['controls']['ac_mode'] == 'auto' and snap['controls']['ac_on'] is False and snap['controls']['ac_wired'] is False, 'snapshot co may lanh + chua noi day')
+    # Chuyen sang thu cong thi giu nguyen den/quat dang chay, khong tu tat
+    s.update(temperature=31, light_pct=10, light_mode='auto', fan_mode='auto', ac_mode='auto'); m['apply_outputs'](); ck(s['light_on'] and s['fan_pct'] == 100, 'tu dong: den sang, quat chay')
+    for t in ('light_mode', 'fan_mode', 'ac_mode'): m['apply_command']({'target': t, 'value': 'manual'})
+    ck(s['light_on'] and s['fan_pct'] == 100 and not s['ac_on'], 'sang thu cong: giu nguyen')
+    s['light_pct'] = 90; s['temperature'] = 20; m['apply_outputs'](); ck(s['light_on'] and s['fan_pct'] == 100, 'thu cong: cam bien khong doi duoc')
+    ck(m['apply_command']({'target': 'light', 'value': False}) == 'ok' and not s['light_on'] and m['apply_command']({'target': 'fan', 'value': 0}) == 'ok' and s['fan_pct'] == 0, 'tat bang tay')
+    for t in ('light_mode', 'fan_mode', 'ac_mode'): m['apply_command']({'target': t, 'value': 'auto'})
+    s['light_pct'] = 50; m['apply_web_config']({'light_threshold': 60}); ck(s['light_on'], 'nguong moi co tac dung ngay'); m['apply_web_config']({'light_threshold': 30}); ck(not s['light_on'], 'tra nguong cu')
+    for v, want in ((25, 25), (2, 25), (True, 25), ('9', 25), (10, 10)): m['apply_web_config']({'trash_cm': v}); ck(m['TRASH_DISTANCE_CM'] == want, 'nguong thung rac')
     class FakePin:
         def __init__(self): self.v = None
         def write_digital(self, v): self.v = v

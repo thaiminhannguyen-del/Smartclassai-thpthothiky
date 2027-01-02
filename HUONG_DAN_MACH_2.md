@@ -1,6 +1,6 @@
-# Mạch YOLO UNO số 2 – mạch an toàn
+# Mạch YOLO UNO số 2 – mạch an toàn và máy lạnh
 
-Mạch 1 đã hết chân nên thêm mạch 2 cho 4 cảm biến và còi. **Dây và chân của mạch 1 giữ nguyên**, nhưng chương trình của mạch 1 có thay đổi, nên **phải nạp lại cả hai mạch**.
+Mạch 1 đã hết chân nên thêm mạch 2 cho các cảm biến, còi và quạt làm máy lạnh. **Dây và chân của mạch 1 giữ nguyên**, nhưng chương trình của mạch 1 có thay đổi, nên **phải nạp lại cả hai mạch**.
 
 ## Hai mạch nói chuyện với nhau thế nào
 
@@ -11,6 +11,7 @@ Không nối dây giữa hai mạch. Chúng gửi số liệu cho nhau mỗi gi�
 | Có lửa | còi kêu liên tục đến khi hết lửa 3 giây | mở cửa (D13) ngay và giữ mở, màn hình hiện `!!! CO CHAY !!!` | báo CHÁY, nhắn Zalo nếu đã bật |
 | Hết lửa | còi im | chờ 30 giây không thấy lửa lại rồi đóng cửa | hết báo cháy |
 | Lớp ồn khoảng 5 giây | còi bíp đều 0,5 giây, nghỉ 1 giây, lặp lại đến khi lớp trật tự hơn | màn hình luân phiên hiện độ ồn | hiện mức ồn |
+| Nóng tới ngưỡng máy lạnh (mặc định 33 °C) | quạt máy lạnh chạy | đo nhiệt độ, ra lệnh, tắt quạt thường | hiện máy lạnh đang bật |
 | Không khí kém | gửi số đo | màn hình luân phiên hiện không khí | dải báo "mở cửa sổ" và một dòng trong lịch sử cảnh báo |
 
 - Còi kêu tại mạch 2, không cần Wi-Fi. **Mở cửa thì cần cả hai mạch vào cùng một mạng Wi-Fi.**
@@ -32,6 +33,7 @@ Cổng ghi đúng như chữ in trên mạch. Hàng vàng là cổng A, hàng tr
 | Cảm biến âm thanh (OHA0025) | vàng **A2-A1** | A1 | 0–100 %, độ ồn |
 | Cảm biến lửa (OHA0047) | trắng **D4-D3** | D3 | có lửa = 0 (đo trên mạch thật: không lửa = 1) |
 | Còi báo (OHA0230) | trắng **D6-D5** | D5 | PWM 2,5 kHz |
+| Quạt mini làm **máy lạnh** (OHA0087) | trắng **D8-D7** | D7 | bật/tắt |
 | Khói/gas MQ-2, **chưa có** | vàng **A3-A2**, để trống | tắt (`None`) | 0–100 % |
 
 Khi có MQ-2: cắm vào cổng A3-A2, đổi `SMOKE_PIN = None` thành `SMOKE_PIN = A2_PIN` rồi nạp lại.
@@ -70,6 +72,23 @@ Giáo viên đăng nhập, vào **Cảnh báo** để "Tắt còi 2 phút" hoặ
 **Đang có lửa thì không tắt còi được từ web.** Giờ hoạt động nhóm có thể dùng "Tắt còi 2 phút".
 
 **Còi nhắc trật tự** có ô riêng ở trang **Tổng quan** (cần đăng nhập): kéo thanh để chỉnh mức ồn làm còi kêu, hoặc bấm **Tắt (giờ ra chơi)** để tắt hẳn đến khi bật lại. Tắt nhắc ồn không ảnh hưởng còi báo lửa. Mạch vừa khởi động thì mặc định là bật cho đến khi nhận được cài đặt từ web.
+
+## Quạt làm máy lạnh
+
+Cảm biến nhiệt độ nằm ở mạch 1, nên **mạch 1 quyết định, mạch 2 làm theo**: tự động theo nhiệt độ, bấm tay trên web, hoặc hẹn giờ.
+
+- Quạt thường chạy khi nhiệt độ trên 30 °C. Từ 33 °C thì quạt máy lạnh chạy và quạt thường tắt. Xuống dưới 32 °C thì đổi lại. Hai ngưỡng chỉnh trên web.
+- Có lửa thì quạt máy lạnh tắt ngay. Mất liên lạc với mạch 1 quá 30 giây cũng tắt.
+- Không cắm quạt thì đổi `AC_PIN = None`; khi đó quạt thường vẫn chạy lúc nóng trên 33 °C.
+- Đây là quạt mô phỏng máy lạnh. **Không nối 220 V vào mạch.**
+
+Thử: trên web, ô **Máy lạnh**, bấm **Bật**. Serial của mạch 2 phải in `May lanh: BAT`.
+
+## Ngưỡng và hẹn giờ trên web
+
+Đăng nhập rồi mở trang **Tổng quan**, phần **Điều khiển thiết bị**. Mỗi thiết bị có thanh chỉnh ngưỡng ngay bên dưới, kèm số đang đo. Cảm biến lửa chỉ báo có hoặc không nên không có ngưỡng trên web; độ nhạy vặn trên module nếu có biến trở.
+
+**Hẹn giờ tự động** đặt được cho đèn, quạt, máy lạnh, còi nhắc trật tự, điểm danh và cả hệ thống. Web gửi lệnh khi tới giờ nên mạch cần có Internet; nếu mất mạng thì làm bù khi có mạng lại trong 30 phút. Bật/tắt theo hẹn giờ sẽ chuyển thiết bị sang Thủ công; muốn trả về tự động thì thêm một hẹn giờ "Về tự động theo ngưỡng". Cửa và còi báo lửa không hẹn giờ được.
 
 ## Chỉnh ngưỡng bằng số đo thật
 

@@ -8,7 +8,7 @@
   const shared = window.SCAI_STATE = window.SCAI_STATE || {isAdmin:false,status:null,controls:null,page:'overview'};
   const emit = (name, detail) => { try { dispatchEvent(new CustomEvent(name, {detail})); } catch {} };
   const deviceOffline = 'Chưa nhận số đo thật hoặc thiết bị đang ngoại tuyến.';
-  let isAdmin = false, deviceOnline = false, controls = null, deferredInstall = null, busy = false, toastTimer = null;
+  let isAdmin = false, deviceOnline = false, controls = null, rawControls = null, deferredInstall = null, fanTouched = 0, polling = false, toastTimer = null;
   let attendanceEpoch=0, activeSession=null, selectedSession=null, selectedLegacy=false, sessionBusy=false, pendingStartId=null;
   let summary = {total: null, present: null, absent: null};
 
@@ -109,26 +109,47 @@
     setControlsEnabled();
   }
   function setControlsEnabled() {
-    const enabled = isAdmin && deviceOnline && !busy;
+    const enabled = isAdmin && deviceOnline;
     ['#cmd-master','#light-mode','#fan-mode','#fan-speed','#cmd-light','#cmd-fan','#cmd-door-open','#cmd-door-close'].forEach(s => {$(s).disabled = !enabled;});
     // No accidental toggles of outputs when master disabled.
     if (controls && !controls.system_active) {
       ['#cmd-light','#cmd-fan','#cmd-door-open'].forEach(s => {$(s).disabled = true;});
     }
   }
-  function renderControls(s) {
-    controls = s;
+  /* Lệnh đã bấm mà mạch chưa trả lời. Web hiện ngay điều vừa chọn kèm chữ "Đang gửi tới mạch…",
+     rồi chỉ báo xong khi mạch xác nhận; mạch từ chối hoặc không trả lời thì quay về trạng thái thật. */
+  const waiting = new Map();
+  const groupOf = target => target.replace('_mode', '');
+  const expected = (target, v) => ({
+    master: v ? {system_active:true} : {system_active:false, light_on:false, fan_pct:0, ac_on:false},
+    light: {light_mode:'manual', light_on:v}, fan: {fan_mode:'manual', fan_pct:v}, ac: {ac_mode:'manual', ac_on:v},
+    light_mode: {light_mode:v}, fan_mode: {fan_mode:v}, ac_mode: {ac_mode:v}
+  })[target] || {};
+  function settle(list) {
+    for (const [group, w] of waiting) {
+      if (!w.id) continue;
+      const result = (list || []).find(c => c.id === w.id)?.result ?? (Date.now() > w.until ? 'expired' : null);
+      if (!result) continue;
+      waiting.delete(group);
+      notify(result === 'ok' ? 'Mạch đã thực hiện.' : result === 'rejected' ? 'Mạch từ chối: hệ thống đang tắt hoặc đang có lửa.' : result === 'failed' ? 'Mạch báo lỗi khi thực hiện.' : 'Mạch chưa trả lời. Kiểm tra nguồn và Wi-Fi của mạch rồi bấm lại.');
+    }
+  }
+  function renderControls(raw) {
+    rawControls = raw;
+    const s = controls = raw && Object.assign({...raw, sending: Object.fromEntries([...waiting.keys()].map(k => [k, true]))}, ...[...waiting.values()].map(w => w.patch));
+    const said = (group, text) => s.sending[group] ? 'Đang gửi tới mạch…' : `Thiết bị báo: ${text}`;
     shared.controls = s || null; emit('scai:controls', shared.controls);
     if (!s) return;
     $('#cmd-master').textContent = s.system_active ? 'Tắt hệ thống' : 'Bật hệ thống';
     $('#light-mode').value = s.light_mode;
     $('#fan-mode').value = s.fan_mode;
     $('#cmd-light').textContent = s.light_on ? 'Tắt đèn' : 'Bật đèn';
-    $('#light-status').textContent = `Thiết bị báo: ${s.light_on ? 'Đang sáng' : 'Đang tắt'} · ${s.light_mode === 'auto' ? 'Tự động' : 'Thủ công'}`;
-    if (document.activeElement !== $('#fan-speed')) $('#fan-speed').value = String(s.fan_pct);
+    $('#light-status').textContent = said('light', `${s.light_on ? 'Đang sáng' : 'Đang tắt'} · ${s.light_mode === 'auto' ? 'Tự động' : 'Thủ công'}`);
+    if (Date.now() - fanTouched > 8000) $('#fan-speed').value = String(s.fan_pct);
     $('#fan-value').textContent = `${$('#fan-speed').value}%`;
-    $('#fan-status').textContent = `Thiết bị báo: ${s.fan_pct}% · ${s.fan_mode === 'auto' ? 'Tự động' : 'Thủ công'}`;
-    $('#door-status').textContent = `Thiết bị báo: ${s.door_open ? 'Cửa đang mở' : 'Cửa đang đóng'}`;
+    $('#cmd-fan').textContent = s.fan_pct > 0 ? 'Tắt quạt' : 'Bật quạt';
+    $('#fan-status').textContent = said('fan', `${s.fan_pct}% · ${s.fan_mode === 'auto' ? 'Tự động' : 'Thủ công'}`);
+    $('#door-status').textContent = said('door', s.door_open ? 'Cửa đang mở' : 'Cửa đang đóng');
     $('#light-mode').title = 'Đổi chế độ đèn';
     setControlsEnabled();
   }
@@ -220,35 +241,55 @@
     try { return await refreshInFlight; } finally { refreshInFlight = null; }
   }
   async function refreshOnce() {
-    try { renderPublic(await api('/api/public/status')); }
-    catch { renderPublic(null); }
-    if (!isAdmin) return;
+    if (!isAdmin) {
+      try { renderPublic(await api('/api/public/status')); } catch { renderPublic(null); }
+      return;
+    }
+    await refreshDevice();
+    await refreshAttendance(); await refreshHistory();
+  }
+  // Số đo + trạng thái thiết bị trong một lần hỏi
+  async function refreshDevice() {
     try {
       const status = await api('/api/admin/status');
+      if (!isAdmin) return;
+      renderPublic(status.device);
+      settle(status.commands);
       renderControls(status.controls);
       shared.safetyOpen = status.safety_open || 0; emit('scai:safety', shared.safetyOpen);
       $('#command-status').textContent = status.pending
         ? `Đang chờ mạch xác nhận ${status.pending} lệnh. Kết nối gần nhất: ${formatTime(status.device.updated_at)}.`
         : `Không có lệnh đang chờ. Kết nối gần nhất: ${formatTime(status.device.updated_at)}.`;
-    } catch (e) { notify(`Điều khiển: ${e.message}`); }
-    await refreshAttendance(); await refreshHistory();
+    } catch (e) { renderPublic(null); notify(`Điều khiển: ${e.message}`); }
+  }
+  // Đang chờ mạch trả lời thì hỏi mỗi giây, xong thì thôi
+  async function poll() {
+    if (polling) return;
+    polling = true;
+    try { while (isAdmin && waiting.size) { await new Promise(r => setTimeout(r, 1000)); await refreshDevice(); } } finally { polling = false; }
   }
   async function sendCommand(target, value) {
-    if (!isAdmin || !deviceOnline || busy) {notify('Thiết bị không sẵn sàng');return;}
-    busy = true; setControlsEnabled();
+    if (!isAdmin || !(target === 'buzzer' ? shared.status?.safety_online : deviceOnline)) {notify('Thiết bị không sẵn sàng');return;}
+    const group = groupOf(target), w = {id:null, patch:expected(target, value), until:0};
+    waiting.set(group, w); renderControls(rawControls);
     try {
-      await post('/api/admin/command', {target,value});
-      notify('Đã xếp lệnh. Đợi mạch xác nhận rồi kiểm tra trạng thái thực tế.');
-      await refresh();
-    } catch (e) { notify(e.message); }
-    finally {busy = false;setControlsEnabled();}
+      const r = await post('/api/admin/command', {target,value});
+      w.id = r.id; w.until = Date.now() + 75000;
+      void poll();
+    } catch (e) {
+      if (waiting.get(group) === w) waiting.delete(group);
+      renderControls(rawControls); notify(e.message);
+    }
   }
+  shared.send = sendCommand;
   $('#cmd-master').addEventListener('click', () => sendCommand('master', !(controls?.system_active)));
   $('#cmd-light').addEventListener('click', () => sendCommand('light', !(controls?.light_on)));
   $('#light-mode').addEventListener('change', e => sendCommand('light_mode', e.target.value));
   $('#fan-mode').addEventListener('change', e => sendCommand('fan_mode', e.target.value));
-  $('#fan-speed').addEventListener('input', e => $('#fan-value').textContent = `${e.target.value}%`);
-  $('#cmd-fan').addEventListener('click', () => sendCommand('fan', Number($('#fan-speed').value)));
+  // Kéo thanh rồi thả ra là đổi tốc độ luôn
+  $('#fan-speed').addEventListener('input', e => { fanTouched = Date.now(); $('#fan-value').textContent = `${e.target.value}%`; });
+  $('#fan-speed').addEventListener('change', e => { fanTouched = 0; sendCommand('fan', Number(e.target.value)); });
+  $('#cmd-fan').addEventListener('click', () => sendCommand('fan', controls?.fan_pct > 0 ? 0 : 100));
   $('#cmd-door-open').addEventListener('click', () => {
     if (confirm('Khu vực cửa đã an toàn? Mở cửa trong tối đa 5 giây?')) sendCommand('door', true);
   });
@@ -267,7 +308,7 @@
   }
   async function logout() {
     try {await post('/api/auth/logout', {});} catch { /* invalidate UI anyway */ }
-    isAdmin = false; controls = null; shared.controls = null; setGate();notify('Đã đăng xuất');await refresh();
+    isAdmin = false; waiting.clear(); controls = rawControls = null; shared.controls = null; setGate();notify('Đã đăng xuất');await refresh();
   }
   $$('[data-login]').forEach(b => b.addEventListener('click', () => isAdmin ? logout() : modal(true)));
   $('#auth-toggle').addEventListener('click', () => isAdmin ? logout() : modal(true));

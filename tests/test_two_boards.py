@@ -36,6 +36,7 @@ def run(ms, one=True, two=True):
             if not on: continue
             m['link_read'](t)
             if m is a: a['fire_step'](t)
+            else: b['ac_step'](t)
             if m['link']['sent'] is None or t - m['link']['sent'] >= 1000 or (m is b and m.get('told') != z['flame']):
                 m['told'] = z['flame']; m['link_send'](m['link_data'](), t)
 pa, pb = (lambda: a['peer_data'](clock[0])), (lambda: b['peer_data'](clock[0]))
@@ -44,6 +45,13 @@ run(4000); ck(pa()['air_pct'] == 42 and pa()['flame'] is False and pb()['tempera
 ck(all(b'TEST_ONLY_TOKEN' not in d for _, d in log), 'khong gui khoa qua mang')
 run(13000); ck(pa() and pb(), 'doi ma dung mot lan: van lien lac')
 ck(not s['fire'] and not angle, 'binh thuong: khong dong vao cua')
+# May lanh: mach 1 do nhiet do va quyet dinh, quat o mach 2 lam theo
+out = b['ac_out']; ck(pa()['ac'] is False and a['ac_ready']() and not out.digital, 'mach 1 biet mach 2 co quat may lanh, dang tat')
+s['temperature'] = 34; a['apply_outputs'](); run(1500); ck(out.digital == 1 and z['ac_on'] and pa()['ac'] is True and s['fan_pct'] == 0, 'nong 34 do: quat may lanh chay, quat thuong tat')
+z['flame'] = True; b['ac_step'](clock[0]); ck(out.digital == 0, 'co lua: tat may lanh ngay'); z['flame'] = False; run(1500); ck(out.digital == 1, 'het lua: chay lai')
+air['on'] = False; run(20000); ck(out.digital == 1, 'mat lien lac ngan: giu nguyen'); run(20000); ck(out.digital == 0, 'mat lien lac qua 30 giay: tu tat')
+air['on'] = True; run(2500); ck(out.digital == 1, 'noi lai: chay tiep')
+s['temperature'] = 29.5; a['apply_outputs'](); run(1500); ck(out.digital == 0, 'mat: tat may lanh'); log.clear(); angle.clear(); run(1500)
 # Co lua
 old = [d for ip, d in log if ip == '192.168.1.20']
 z['flame'] = True; run(300); ck(s['fire'] and s['door_open'] and angle == [180] and s['door_deadline'] is None, 'co lua: mo cua trong 0,3 giay')
@@ -105,7 +113,8 @@ ck(cut('main.py') == cut('main_mach_2.py'), 'phan noi chuyen hai mach giong nhau
 for m in (a, b):
     L, t = m['link'], clock[0]
     def wait(idle, tick, web): L.update(idle=idle, tick=tick, web=web); return m['sync_wait'](t)
-    ck(wait(False, t, None) == 3500 and wait(True, t, {'flame': False}) == 12000 and wait(True, None, None) == 12000, 'nhip gui')
-    ck(wait(True, t - 7000, {'flame': False}) == 3500, 'mat noi truc tiep thi gui nhanh')
-    m['link_from_web']({'ok': True}, t); ck(L['idle'] is False, 'may chu cu khong co idle: gui nhanh')
+    ck(wait(False, t, None) == 2000 and wait(True, t, {'flame': False}) == 12000 and wait(True, None, None) == 12000, 'nhip gui')
+    ck(wait(True, t - 7000, {'flame': False}) == 2000, 'mat noi truc tiep thi gui nhanh')
+    m['link_from_web']({'ok': True, 'idle': True, 'fast': True}, t); ck(m['sync_wait'](t) == 600, 'vua bam nut tren web: hoi lien tuc')
+    m['link_from_web']({'ok': True}, t); ck(L['idle'] is False and L['fast'] is False, 'may chu cu khong co idle: gui nhanh')
 print('PASS %d two-board link mock assertions; real boards not tested' % g['checks'])

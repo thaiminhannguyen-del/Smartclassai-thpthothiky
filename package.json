@@ -6,7 +6,7 @@
   "engines": { "node": ">=22.13" },
   "scripts": {
     "build": "node netlify/build.mjs",
-    "test": "node tests/test_netlify.mjs && node tests/test_worker.mjs && node tests/test_v6.mjs && node tests/test_ai.mjs && node tests/test_board2.mjs && node tests/test_notify.mjs && node tests/test_lms.mjs"
+    "test": "node tests/test_netlify.mjs && node tests/test_worker.mjs && node tests/test_v6.mjs && node tests/test_ai.mjs && node tests/test_board2.mjs && node tests/test_timers.mjs && node tests/test_notify.mjs && node tests/test_lms.mjs"
   },
   "dependencies": {
     "@netlify/blobs": "^11.1.15"

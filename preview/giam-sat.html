@@ -238,12 +238,12 @@ h3{margin:0;font-size:17px;line-height:1.35}.gs-cams{display:grid;gap:16px}.gs-c
   const now = () => Date.now(), today = (ms = now()) => new Date(ms + 7 * 3600e3).toISOString().slice(0, 10);
   const hourVN = ms => { const d = new Date(ms + 7 * 3600e3); return d.getUTCHours() + d.getUTCMinutes() / 60; };
   const uuid = () => 'xxxxxxxx-xxxx-4xxx-8xxx-xxxxxxxxxxxx'.replace(/x/g, () => (Math.random() * 16 | 0).toString(16));
-  const SET_DEF = {light_threshold:30,fan_temp_threshold:30,co2_warn:1000,noise_yellow:55,noise_red:70,air_warn:35,sound_yellow:20,sound_red:40,noise_buzzer:1,smoke_threshold:40,temp_rise:2,temp_good_min:25,temp_good_max:30,light_good:40,w_temp:25,w_light:25,w_co2:25,w_noise:25,light_watts:160,fan_watts:120,ac_temp_threshold:33,ac_watts:1000,price:2000,session_hours:8};
+  const SET_DEF = {light_threshold:30,fan_temp_threshold:30,co2_warn:1000,noise_yellow:55,noise_red:70,air_warn:35,sound_yellow:20,sound_red:40,noise_buzzer:1,trash_cm:10,smoke_threshold:40,temp_rise:2,temp_good_min:25,temp_good_max:30,light_good:40,w_temp:25,w_light:25,w_co2:25,w_noise:25,light_watts:160,fan_watts:120,ac_temp_threshold:33,ac_watts:1000,price:2000,session_hours:8};
   // Đăng nhập giáo viên ở trang Học tập (demo) cũng mở quyền điều khiển, giống web thật
   const adm = v => { try { if (v === undefined) return sessionStorage.getItem('scai-demo-admin') === '1'; sessionStorage.setItem('scai-demo-admin', v ? '1' : ''); if (!v) sessionStorage.removeItem('scai-demo-role'); } catch { return false; } };
   const D = {admin:adm(), settings:{...SET_DEF}, fire:0,
     ctl:{system_active:true,light_mode:'auto',light_on:false,fan_mode:'auto',fan_pct:0,ac_mode:'auto',ac_on:false,ac_wired:true,door_open:false,trash_open:false,lcd_text:null,wifi_rssi:-57,camera_receiving:true,attendance_session_id:null},
-    cmds:[], log:[], alarms:[{ts:now() - 3 * 86400e3, level:1, reasons:'Khói/gas vượt ngưỡng (đốt nhang thử nghiệm)'}],
+    timers:[{id:1,minute:420,days:[1,2,3,4,5],target:'light',value:true,enabled:true},{id:2,minute:675,days:[1,2,3,4,5],target:'light',value:'auto',enabled:true}], cmds:[], log:[], alarms:[{ts:now() - 3 * 86400e3, level:1, reasons:'Khói/gas vượt ngưỡng (đốt nhang thử nghiệm)'}],
     sessions:[], presence:{}, events:{}, materials:[], drills:[], safe:{}};
   const t0 = now();
   D.log.push({id:1,ts:t0 - 5400e3,actor:'Quản trị viên',action:'Quạt D7: 100%',result:'Thiết bị đã xác nhận'},{id:2,ts:t0 - 7200e3,actor:'Quản trị viên',action:'Cửa D13: Mở 5 giây',result:'Thiết bị đã xác nhận'},{id:3,ts:t0 - 86400e3,actor:'Quản trị viên',action:'Lưu cài đặt: fan_temp_threshold 31 → 30',result:'Đã lưu, YOLO UNO nhận ở lần đồng bộ kế tiếp'});
@@ -300,8 +300,9 @@ h3{margin:0;font-size:17px;line-height:1.35}.gs-cams{display:grid;gap:16px}.gs-c
   function command(b) {
     const {target:t, value:v} = b, c = D.ctl;
     if (t === 'lcd' && !/^[ -~]{1,32}$/.test(v)) return [400, {ok:false, error:'Lệnh không hợp lệ'}];
-    const id = uuid(), entry = {id:Date.now(), ts:now(), actor:'Quản trị viên', action:ctext(t, v), result:'Đang chờ thiết bị'}; D.log.unshift(entry);
+    const id = uuid(), cmd = {id, result:null}, entry = {id:Date.now(), ts:now(), actor:'Quản trị viên', action:ctext(t, v), result:'Đang chờ thiết bị'}; D.log.unshift(entry); D.cmds = [cmd, ...D.cmds].slice(0, 20);
     setTimeout(() => {
+      cmd.result = 'rejected';
       if ((t === 'light' || t === 'fan' || (t === 'ac' && v) || (t === 'door' && v)) && !c.system_active) { entry.result = 'Thiết bị từ chối (hệ thống đang tắt?)'; return; }
       if (t === 'master') c.system_active = v; else if (t === 'light') { c.light_mode = 'manual'; c.light_on = v; } else if (t === 'fan') { c.fan_mode = 'manual'; c.fan_pct = v; }
       else if (t === 'ac') { c.ac_mode = 'manual'; c.ac_on = v; } else if (t === 'ac_mode') c.ac_mode = v;
@@ -309,9 +310,13 @@ h3{margin:0;font-size:17px;line-height:1.35}.gs-cams{display:grid;gap:16px}.gs-c
       else if (t === 'door') { c.door_open = v; if (v) setTimeout(() => c.door_open = false, 5000); }
       else if (t === 'buzzer') { if (D.fire) { entry.result = 'Mạch an toàn từ chối (đang có lửa)'; return; } }
       else if (t === 'lcd') { c.lcd_text = v; setTimeout(() => { if (c.lcd_text === v) c.lcd_text = null; }, 30000); }
-      entry.result = 'Thiết bị đã xác nhận';
+      entry.result = 'Thiết bị đã xác nhận'; cmd.result = 'ok';
     }, 1500);
     return [202, {ok:true, id, status:'queued'}];
+  }
+  // Hẹn giờ (demo): chỉ hiện danh sách và lần chạy tới, không chạy thật
+  function timers() {
+    return D.timers.sort((a, b) => a.minute - b.minute).map(x => { let next = null; for (let d = 0; x.enabled && d < 8 && !next; d++) { const at = Date.parse(today(now() + d * 86400e3) + 'T00:00:00+07:00') + x.minute * 6e4; if (at > now() && (!x.days.length || x.days.includes(new Date(at + 7 * 3600e3).getUTCDay()))) next = at; } return {...x, next}; });
   }
   function attendance(q) {
     const sid = q.get('session_id'), date = q.get('date') || today();
@@ -381,7 +386,7 @@ h3{margin:0;font-size:17px;line-height:1.35}.gs-cams{display:grid;gap:16px}.gs-c
       case 'POST /api/admin/safety/config': safetyCfg({...b, updated_at:now()}); return J(200, {ok:true, config:safetyCfg()});
       case 'POST /api/admin/safety/alert': { if (!D.admin) return need(); const l = safety(), id = Math.max(0, ...l.map(a => a.id)) + 1; safety([{id, ts:now(), label:b.label, confidence:b.confidence, duration_ms:b.duration_ms, source:'web', ack_at:null, note:null}, ...l].slice(0, 50)); return J(200, {ok:true, id}); }
       case 'POST /api/admin/safety/ack': { if (!D.admin) return need(); const l = safety().map(a => a.id === b.id && !a.ack_at ? {...a, ack_at:now(), note:b.verdict === 'nham' ? 'Báo nhầm' : 'Đã xử lý'} : a); safety(l); return J(200, {ok:true, alerts:l}); }
-      case 'GET /api/admin/status': return J(200, {ok:true, device:{online:true, updated_at:now()}, controls:{...D.ctl, attendance_session_id:D.sessions.find(s => !s.ended_at)?.id || null}, pending:0, safety_open:safety().filter(a => !a.ack_at).length});
+      case 'GET /api/admin/status': return J(200, {ok:true, device:status(), commands:D.cmds, controls:{...D.ctl, attendance_session_id:D.sessions.find(s => !s.ended_at)?.id || null}, pending:0, safety_open:safety().filter(a => !a.ack_at).length});
       case 'POST /api/admin/command': return J(...command(b));
       case 'GET /api/admin/camera-roster': return J(200, {ok:true, expected_total:10, names:NAMES.map(n => n[1]), rfid_configured:2});
       case 'GET /api/admin/attendance': return J(200, attendance(q));
@@ -392,6 +397,12 @@ h3{margin:0;font-size:17px;line-height:1.35}.gs-cams{display:grid;gap:16px}.gs-c
         return J(200, {ok:true, active:D.sessions.find(s => !s.ended_at) || null});
       }
       case 'POST /api/admin/settings': { const nx = {...D.settings}; for (const k in SET_DEF) if (b[k] !== undefined && Number.isFinite(+b[k])) nx[k] = +b[k]; if (nx.ac_temp_threshold <= nx.fan_temp_threshold) return J(400, {ok:false, error:'Ngưỡng bật máy lạnh phải cao hơn ngưỡng bật quạt'}); for (const k in SET_DEF) if (b[k] !== undefined && Number.isFinite(+b[k])) D.settings[k] = +b[k]; D.log.unshift({id:Date.now(), ts:now(), actor:'Quản trị viên', action:'Lưu cài đặt ngưỡng', result:'Đã lưu, YOLO UNO nhận ở lần đồng bộ kế tiếp'}); return J(200, {ok:true, settings:D.settings}); }
+      case 'GET /api/admin/timers': return J(200, {ok:true, timers:timers()});
+      case 'POST /api/admin/timers': {
+        if (b.action === 'add') D.timers.push({id:now(), minute:b.time.split(':')[0] * 60 + +b.time.split(':')[1], days:b.days, target:b.target, value:b.value, enabled:true});
+        else if (b.action === 'delete') D.timers = D.timers.filter(x => x.id !== b.id); else { const x = D.timers.find(x => x.id === b.id); if (x) x.enabled = b.enabled; }
+        return J(200, {ok:true, timers:timers()});
+      }
       case 'GET /api/admin/log': return J(200, {ok:true, logs:D.log, alarms:D.alarms});
       case 'POST /api/admin/materials': {
         if (b.action === 'delete') { D.materials = D.materials.filter(x => x.id !== b.id); return J(200, {ok:true}); }

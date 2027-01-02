@@ -21,7 +21,7 @@ def run(m, ms):
         clock[0] += 100; m['sample'](clock[0]); m['buzzer_step'](clock[0]); on += m['state']['buzzer_on']; total += 1
     return on / total
 m = boot(); s = m['state']
-ck([m[k].pin for k in ('air_in', 'sound_in', 'smoke_in', 'flame_in', 'buzzer')] == [pins.A0_PIN, pins.A1_PIN, pins.A2_PIN, pins.D3_PIN, pins.D5_PIN], 'so do chan')
+ck(m['ac_out'].pin == pins.D7_PIN and m['snapshot']()['controls']['ac_wired'] is True, 'quat may lanh o D7'); ck([m[k].pin for k in ('air_in', 'sound_in', 'smoke_in', 'flame_in', 'buzzer')] == [pins.A0_PIN, pins.A1_PIN, pins.A2_PIN, pins.D3_PIN, pins.D5_PIN], 'so do chan')
 val[pins.A2_PIN] = 90
 ck(run(m, 50000) == 0 and 'smoke_pct' not in m['snapshot']()['readings'], 'MQ-2 dang nong len: khong dung so do')
 val[pins.A2_PIN] = 10; ck(run(m, 20000) == 0 and m['snapshot']()['readings']['smoke_pct'] == 10, 'nong xong: co so do, khong bao')
@@ -90,7 +90,7 @@ m['buzzer_step'](clock[0]); ck(s['noise_tick'] is None and s['sound_pct'] is Non
 # chua lap: khong gui so bia
 for k in ('air_in', 'sound_in', 'smoke_in', 'flame_in', 'buzzer'): m[k] = None
 s.update(air_pct=None, sound_pct=None, smoke_pct=None, flame=None); run(m, 1000); m['sample_sound'](); m['close_sound_second']()
-snap = m['snapshot'](); ck(set(snap['readings']) == {'wifi_rssi'} and snap['controls'] == {'buzzer_wired': False, 'buzzer_on': False}, 'chua lap thi khong gui')
+m['ac_out'] = None; ck(m['link_data']()['ac'] is None, 'khong cam quat: bao mach 1 la khong co'); snap = m['snapshot'](); ck(set(snap['readings']) == {'wifi_rssi'} and snap['controls'] == {'buzzer_wired': False, 'buzzer_on': False, 'ac_wired': False, 'ac_on': False}, 'chua lap thi khong gui')
 # coi OhStem: PWM 2,5 kHz, khong dung muc bat/tat
 import sys
 made = []

@@ -6,7 +6,7 @@
   const $ = s => document.querySelector(s);
   const S = window.SCAI_STATE || (window.SCAI_STATE = {isAdmin:false,status:null,controls:null,page:'overview'});
   let settings = null, chartMetric = 'temperature', chartHours = 24, chartPoints = [], roomSel = 'light', evacTimer = null, toastTimer = null;
-  const DEF = {light_threshold:30,fan_temp_threshold:30,co2_warn:1000,noise_yellow:55,noise_red:70,air_warn:35,sound_yellow:20,sound_red:40,noise_buzzer:1,smoke_threshold:40,temp_rise:2,temp_good_min:25,temp_good_max:30,light_good:40,w_temp:25,w_light:25,w_co2:25,w_noise:25,light_watts:160,fan_watts:120,ac_temp_threshold:33,ac_watts:1000,price:2000,session_hours:8};
+  const DEF = {light_threshold:30,fan_temp_threshold:30,co2_warn:1000,noise_yellow:55,noise_red:70,air_warn:35,sound_yellow:20,sound_red:40,noise_buzzer:1,trash_cm:10,smoke_threshold:40,temp_rise:2,temp_good_min:25,temp_good_max:30,light_good:40,w_temp:25,w_light:25,w_co2:25,w_noise:25,light_watts:160,fan_watts:120,ac_temp_threshold:33,ac_watts:1000,price:2000,session_hours:8};
   const METRICS = {temperature:['Nhiệt độ','°C',1],humidity:['Độ ẩm','%',0],light_pct:['Ánh sáng','%',0],air_pct:['Không khí MQ-135','%',0],sound_pct:['Độ ồn','%',0],co2_ppm:['CO₂','ppm',0],noise_db:['Tiếng ồn','dB',0],smoke_pct:['Khói/gas MQ-2','%',0]};
 
   /* ---------- tiện ích ---------- */
@@ -54,11 +54,77 @@
   const noiseLevel = n => !n ? null : n.v >= n.r ? 'r' : n.v >= n.y ? 'y' : 'g';
   const noData = () => S.status?.safety_online ? 'Chưa có số đo' : S.status?.safety_seen ? 'Mạch an toàn ngoại tuyến' : online() ? 'Chưa lắp cảm biến' : 'Ngoại tuyến';
 
+  /* ---------- thanh chỉnh ngưỡng ngay tại thiết bị ---------- */
+  const TH = { // [nhãn, nhỏ nhất, lớn nhất, bước, đơn vị, số đo hiện tại]
+    light_threshold:['Bật đèn khi ánh sáng dưới', 5, 95, 1, '%', s => s.light_pct],
+    fan_temp_threshold:['Bật quạt khi nhiệt độ trên', 20, 39, .5, '°C', s => s.temperature],
+    ac_temp_threshold:['Bật máy lạnh khi nhiệt độ từ', 22, 40, .5, '°C', s => s.temperature],
+    trash_cm:['Mở nắp khi tay gần hơn', 3, 40, 1, ' cm'],
+    air_warn:['Báo không khí kém từ', 1, 100, 1, '%', s => s.air_pct],
+    smoke_threshold:['Báo khói từ', 1, 100, 1, '%', s => s.smoke_pct],
+    temp_rise:['Báo nhiệt độ tăng nhanh từ', .5, 10, .5, '°C/phút', s => s.temp_rise]
+  };
+  let dragging = false; // đang kéo thanh nào đó: không vẽ lại kẻo thanh nhảy về chỗ cũ
+  const thVal = (k, v) => fmt(Number(v), Number.isInteger(Number(v)) ? 0 : 1) + TH[k][4];
+  function thRow(k) {
+    const [label, lo, hi, step, , live] = TH[k], v = cfg()[k], now = live && S.status ? live(S.status) : null;
+    return `<label class="v6-th"><span>${label}</span><output>${thVal(k, v)}</output><input type="range" data-v6-set="${k}" min="${lo}" max="${hi}" step="${step}" value="${esc(v)}"></label>${live ? `<small class="v6-th-now">Đang đo: ${now == null ? '—' : thVal(k, now)}</small>` : ''}`;
+  }
+  function renderThresholds() { if (!dragging && S.isAdmin) document.querySelectorAll('[data-th]').forEach(b => { if (!b.contains(document.activeElement)) b.innerHTML = thRow(b.dataset.th); }); }
+  document.addEventListener('input', e => { if (e.target.type !== 'range') return; dragging = true; const k = e.target.dataset.v6Set; if (k) e.target.parentElement.querySelector('output').textContent = thVal(k, e.target.value); });
+  for (const n of ['pointerup', 'pointercancel']) document.addEventListener(n, () => setTimeout(() => { dragging = false; }, 300));
+  document.addEventListener('change', async e => {
+    if (e.target.type !== 'range') return;
+    dragging = false; const k = e.target.dataset.v6Set; if (!k) return;
+    const v = Number(e.target.value); e.target.blur();
+    try { settings = (await post('/api/admin/settings', {[k]: v})).settings; notify('Đã lưu ngưỡng. Mạch nhận sau vài giây.'); } catch (err) { notify(err.message); }
+    renderThresholds(); renderAcTile(); if (S.page === 'overview') renderOverview(); if (S.page === 'room') renderRoom();
+  });
+
+  /* ---------- hẹn giờ tự động ---------- */
+  const DAYS = [[1, 'T2'], [2, 'T3'], [3, 'T4'], [4, 'T5'], [5, 'T6'], [6, 'T7'], [0, 'CN']];
+  const sw = [['Bật', true], ['Tắt', false]], auto = ['Về tự động theo ngưỡng', 'auto'];
+  const JOBS = {
+    light:['Đèn', [...sw, auto]], fan:['Quạt', [['Bật 100%', 100], ['Bật 60%', 60], ['Bật 30%', 30], ['Tắt', 0], auto]], ac:['Máy lạnh', [...sw, auto]],
+    noise:['Còi nhắc trật tự', sw], attendance:['Điểm danh', [['Bắt đầu phiên', 'start'], ['Kết thúc phiên', 'stop']]], master:['Cả hệ thống', sw]
+  };
+  const jobOptions = t => JOBS[t][1].map(([l, v]) => `<option value="${esc(JSON.stringify(v))}">${l}</option>`).join('');
+  let timers = null;
+  function renderTimers() {
+    const box = $('#v6-timers'); if (!box) return;
+    box.hidden = !S.isAdmin; if (!S.isAdmin) { box.innerHTML = ''; timers = null; return; }
+    if (!$('#v6-timer-form')) box.innerHTML = `<div class="tile-head"><h3>Hẹn giờ tự động</h3></div>
+      <p class="muted-note">Đến giờ, web gửi lệnh cho mạch. Mạch cần có mạng; nếu mất mạng, việc được làm bù khi có mạng lại trong vòng 30 phút.</p>
+      <div id="v6-timer-list"></div>
+      <form id="v6-timer-form"><div class="v6-form"><label>Giờ<input type="time" name="time" required value="07:00"></label>
+        <label>Thiết bị<select name="target">${Object.entries(JOBS).map(([k, [l]]) => `<option value="${k}">${l}</option>`).join('')}</select></label>
+        <label>Việc cần làm<select name="value">${jobOptions('light')}</select></label></div>
+        <fieldset class="v6-days"><legend>Lặp lại vào (bỏ trống: chỉ chạy một lần)</legend>${DAYS.map(([d, l]) => `<label><input type="checkbox" name="day" value="${d}" ${d && d < 6 ? 'checked' : ''}><span>${l}</span></label>`).join('')}</fieldset>
+        <button type="submit" class="primary-button compact">Thêm hẹn giờ</button></form>
+      <p class="muted-note">Cửa và còi báo lửa không hẹn giờ được, để giữ an toàn.</p>`;
+    const list = $('#v6-timer-list');
+    list.innerHTML = !timers ? '<p class="muted-note">Đang tải…</p>' : !timers.length ? '<p class="muted-note">Chưa có hẹn giờ nào.</p>' : timers.map(t => {
+      const [name, jobs] = JOBS[t.target] || [t.target, []], job = jobs.find(j => j[1] === t.value)?.[0] ?? String(t.value);
+      const days = !t.days.length ? '<span>Một lần</span>' : t.days.length === 7 ? '<span>Hằng ngày</span>' : DAYS.filter(d => t.days.includes(d[0])).map(d => `<span>${d[1]}</span>`).join(' ');
+      return `<div class="v6-timer${t.enabled ? '' : ' off'}"><b>${String(t.minute / 60 | 0).padStart(2, '0')}:${String(t.minute % 60).padStart(2, '0')}</b><div><strong><span>${name}</span>: <span>${job}</span></strong><small>${days} · ${t.next ? `<span>Lần tới</span> ${dt(t.next)}` : `<span>${t.enabled ? 'Đã qua giờ' : 'Đang tạm dừng'}</span>`}</small></div>
+        <div class="v6-seg"><button type="button" class="secondary-button compact" data-v6-timer="${t.id}" data-on="${t.enabled ? 0 : 1}">${t.enabled ? 'Tạm dừng' : 'Bật lại'}</button><button type="button" class="secondary-button compact" data-v6-timer="${t.id}">Xóa</button></div></div>`;
+    }).join('');
+  }
+  async function loadTimers() { if (!S.isAdmin) return renderTimers(); try { timers = (await api('/api/admin/timers')).timers; } catch (e) { notify(e.message); } renderTimers(); }
+  async function saveTimer(body, done) { try { timers = (await post('/api/admin/timers', body)).timers; notify(done); } catch (e) { notify(e.message); } renderTimers(); }
+  document.addEventListener('change', e => { if (e.target.name === 'target' && e.target.form?.id === 'v6-timer-form') e.target.form.elements.value.innerHTML = jobOptions(e.target.value); });
+  document.addEventListener('submit', e => {
+    if (e.target.id !== 'v6-timer-form') return; e.preventDefault();
+    const f = new FormData(e.target);
+    saveTimer({action:'add', time:f.get('time'), target:f.get('target'), value:JSON.parse(f.get('value')), days:f.getAll('day').map(Number)}, 'Đã thêm hẹn giờ');
+  });
+  addEventListener('scai:auth', () => { void loadTimers(); renderThresholds(); });
+
   /* ---------- nhắc trật tự: mức ồn + công tắc (giờ ra chơi) ---------- */
   function renderNoise() {
     const box = $('#v6-noise'); if (!box) return;
     const st = S.status; box.hidden = !(S.isAdmin && st?.safety_seen);
-    if (box.hidden || document.activeElement?.id === 'v6-noise-level') return;
+    if (box.hidden || dragging || document.activeElement?.id === 'v6-noise-level') return;
     const c = cfg(), on = !!c.noise_buzzer;
     box.innerHTML = `<div class="tile-head"><h3>Còi nhắc trật tự</h3><span class="v6-badge ${on ? 'ok' : 'mut'}">${on ? 'Đang bật' : 'Đang tắt'}</span></div>
       <p class="muted-note">${on ? 'Lớp ồn từ mức này thì còi kêu đến khi trật tự hơn.' : 'Còi không nhắc ồn cho đến khi bạn bật lại. Còi báo lửa vẫn kêu.'}</p>
@@ -81,7 +147,7 @@
   function renderOverview() {
     const st = S.status, c = cfg(), box = $('#v6-health'), chip = $('#v6-health-chip'), ex = $('#v6-extra-sensors');
     if (!box) return;
-    renderNoise();
+    renderNoise(); renderThresholds();
     if (!online()) { chip.textContent = 'Ngoại tuyến'; box.innerHTML = '<p class="muted-note">Chưa có số đo thật nên chưa tính điểm.</p>'; }
     else {
       const h = health(st, c), col = h.score >= 80 ? 'var(--v6-ok)' : h.score >= 60 ? 'var(--v6-warn)' : 'var(--v6-bad)';
@@ -158,19 +224,20 @@
     $('#v6-s-env').textContent = st.co2_ppm == null && st.air_pct == null && !ns ? (on && !st.safety_seen ? 'Chưa lắp' : '—') : `${st.co2_ppm != null ? fmt(st.co2_ppm) + ' ppm' : st.air_pct != null ? fmt(st.air_pct) + '%' : '—'} · ${ns ? fmt(ns.v) + (ns.u === '%' ? '' : ' ') + ns.u : '—'}`;
     $('#v6-s-fire').textContent = st.smoke_pct == null && st.flame == null ? (on && !st.safety_seen ? 'Chưa lắp' : '—') : st.alarm_level === 2 ? 'CHÁY' : st.alarm_level === 1 ? 'Cảnh báo sớm' : 'An toàn';
     const side = $('#v6-room-side'), fa = document.activeElement;
-    if (side && !(side.contains(fa) && /INPUT|TEXTAREA|SELECT/.test(fa.tagName))) side.innerHTML = roomSide();
+    if (side && !dragging && !(side.contains(fa) && /INPUT|TEXTAREA|SELECT/.test(fa.tagName))) side.innerHTML = roomSide();
   }
   /* ---------- máy lạnh: 2 mức nhiệt (quạt trước, máy lạnh khi nóng cao) ---------- */
   function acText(c) {
     const k = cfg();
     if (!c || !c.ac_mode) return `Firmware trên mạch chưa gửi trạng thái máy lạnh. Cập nhật ohstem/main.py bản mới để dùng: quạt bật trên ${fmt(k.fan_temp_threshold)}°C, máy lạnh bật từ ${fmt(k.ac_temp_threshold)}°C.`;
-    return `${c.ac_on ? 'Đang bật' : 'Đang tắt'} · ${c.ac_mode === 'auto' ? `Tự động (từ ${fmt(k.ac_temp_threshold)}°C, quạt tắt khi máy lạnh chạy)` : 'Thủ công'}${c.ac_wired ? '' : '. Chưa nối dây: chọn chân trống và module relay/IR trong ohstem/main.py (AC_PIN).'}`;
+    if (c.sending?.ac) return 'Đang gửi tới mạch…';
+    return `${c.ac_on ? 'Đang bật' : 'Đang tắt'} · ${c.ac_mode === 'auto' ? `Tự động (từ ${fmt(k.ac_temp_threshold)}°C, quạt tắt khi máy lạnh chạy)` : 'Thủ công'}${c.ac_wired ? '' : '. Chưa thấy quạt máy lạnh: cắm vào cổng D8-D7 của mạch 2 và nạp chương trình mới cho cả hai mạch.'}`;
   }
   function renderAcTile() {
-    const box = $('#v6-ac-tile'); if (!box) return;
+    const box = $('#v6-ac-body'); if (!box) return;
     const c = S.controls, on = online(), dis = !on || !S.isAdmin ? 'disabled' : '', off = c && !c.system_active ? 'disabled title="Hệ thống đang tắt"' : '';
     const ctl = c && c.ac_mode ? ctlButtons([['Bật', 'ac', true, c.ac_on && c.ac_mode === 'manual', dis || off], ['Tắt', 'ac', false, !c.ac_on && c.ac_mode === 'manual', dis || off], ['Tự động', 'ac_mode', 'auto', c.ac_mode === 'auto', dis]]) : '';
-    box.innerHTML = `<h3><svg class="icon"><use href="#i-wind"/></svg> Máy lạnh</h3>${ctl}<small>${c ? esc(acText(c)) : 'Chưa có phản hồi'}</small>`;
+    box.innerHTML = `${ctl}<small>${c ? esc(acText(c)) : 'Chưa có phản hồi'}</small>`;
   }
   function ctlButtons(list) { return `<div class="v6-seg">${list.map(([label, target, value, active, extra = '']) => `<button type="button" class="${active ? 'primary-button' : 'secondary-button'} compact" data-v6-cmd='${esc(JSON.stringify([target, value]))}' ${extra}>${label}</button>`).join('')}</div>`; }
   function roomSide() {
@@ -180,12 +247,12 @@
     if (!c) return head('Thiết bị', 'Chưa có phản hồi từ YOLO UNO.') + '</article>';
     const off = !c.system_active ? 'disabled title="Hệ thống đang tắt"' : '';
     switch (roomSel) {
-      case 'light': return head('Đèn LED D3', `Đang ${c.light_on ? 'sáng' : 'tắt'} · ${c.light_mode === 'auto' ? `Tự động (ánh sáng dưới ${fmt(cfg().light_threshold)}%)` : 'Thủ công'}`) + ctlButtons([['Bật', 'light', true, c.light_on && c.light_mode === 'manual', dis || off], ['Tắt', 'light', false, !c.light_on && c.light_mode === 'manual', dis || off], ['Tự động', 'light_mode', 'auto', c.light_mode === 'auto', dis]]) + '</article>';
-      case 'fan': return head('Quạt D7 (PWM)', `Đang chạy ${c.fan_pct}% · ${c.fan_mode === 'auto' ? `Tự động (trên ${fmt(cfg().fan_temp_threshold)}°C)` : 'Thủ công'}`) + ctlButtons([['Tắt', 'fan', 0, c.fan_mode === 'manual' && c.fan_pct === 0, dis || off], ['30%', 'fan', 30, c.fan_mode === 'manual' && c.fan_pct === 30, dis || off], ['60%', 'fan', 60, c.fan_mode === 'manual' && c.fan_pct === 60, dis || off], ['100%', 'fan', 100, c.fan_mode === 'manual' && c.fan_pct === 100, dis || off], ['Tự động', 'fan_mode', 'auto', c.fan_mode === 'auto', dis]]) + '</article>';
-      case 'ac': return head('Máy lạnh', acText(c)) + (c.ac_mode ? ctlButtons([['Bật', 'ac', true, c.ac_on && c.ac_mode === 'manual', dis || off], ['Tắt', 'ac', false, !c.ac_on && c.ac_mode === 'manual', dis || off], ['Tự động', 'ac_mode', 'auto', c.ac_mode === 'auto', dis]]) : '') + '</article>';
+      case 'light': return head('Đèn LED D3', c.sending?.light ? 'Đang gửi tới mạch…' : `Đang ${c.light_on ? 'sáng' : 'tắt'} · ${c.light_mode === 'auto' ? `Tự động (ánh sáng dưới ${fmt(cfg().light_threshold)}%)` : 'Thủ công'}`) + ctlButtons([['Bật', 'light', true, c.light_on && c.light_mode === 'manual', dis || off], ['Tắt', 'light', false, !c.light_on && c.light_mode === 'manual', dis || off], ['Tự động', 'light_mode', 'auto', c.light_mode === 'auto', dis]]) + thRow('light_threshold') + '</article>';
+      case 'fan': return head('Quạt D7 (PWM)', c.sending?.fan ? 'Đang gửi tới mạch…' : `Đang chạy ${c.fan_pct}% · ${c.fan_mode === 'auto' ? `Tự động (trên ${fmt(cfg().fan_temp_threshold)}°C)` : 'Thủ công'}`) + ctlButtons([['Tắt', 'fan', 0, c.fan_mode === 'manual' && c.fan_pct === 0, dis || off], ['30%', 'fan', 30, c.fan_mode === 'manual' && c.fan_pct === 30, dis || off], ['60%', 'fan', 60, c.fan_mode === 'manual' && c.fan_pct === 60, dis || off], ['100%', 'fan', 100, c.fan_mode === 'manual' && c.fan_pct === 100, dis || off], ['Tự động', 'fan_mode', 'auto', c.fan_mode === 'auto', dis]]) + thRow('fan_temp_threshold') + '</article>';
+      case 'ac': return head('Máy lạnh', acText(c)) + (c.ac_mode ? ctlButtons([['Bật', 'ac', true, c.ac_on && c.ac_mode === 'manual', dis || off], ['Tắt', 'ac', false, !c.ac_on && c.ac_mode === 'manual', dis || off], ['Tự động', 'ac_mode', 'auto', c.ac_mode === 'auto', dis]]) : '') + thRow('ac_temp_threshold') + '</article>';
       case 'door': return head('Cửa servo D13', `${c.door_open ? 'Đang mở' : 'Đang đóng'}. Lệnh mở tối đa 5 giây rồi tự đóng; chỉ thử khi khu vực cửa an toàn. Thẻ RFID hợp lệ cũng mở cửa.`) + ctlButtons([['Mở cửa 5 giây', 'door', true, false, dis || off], ['Đóng ngay', 'door', false, false, dis]]) + '</article>';
       case 'lcd': return head('Màn hình LCD 1602', `Đang hiện: ${c.lcd_text ? '“' + esc(c.lcd_text) + '” (tin nhắn từ web, 30 giây)' : 'ngày giờ, nhiệt độ, ánh sáng'}`) + `<label class="v6-label">Dòng chữ (không dấu, tối đa 32 ký tự)<input id="v6-lcd-in" maxlength="32" placeholder="VD: Kiem tra 15 phut"></label><button type="button" class="primary-button compact" id="v6-lcd-send" ${dis}>Hiện lên LCD 30 giây</button></article>`;
-      case 'trash': return head('Thùng rác thông minh', `Nắp ${c.trash_open ? 'đang mở' : 'đóng'}. Cảm biến siêu âm A3/A2 thấy tay gần hơn 10 cm thì servo D12 mở nắp, tự đóng sau 3 giây. Hoạt động cả khi hệ thống tắt.`) + '</article>';
+      case 'trash': return head('Thùng rác thông minh', `Nắp ${c.trash_open ? 'đang mở' : 'đóng'}. Cảm biến siêu âm A3/A2 thấy tay lại gần thì servo D12 mở nắp, tự đóng sau 3 giây. Hoạt động cả khi hệ thống tắt.`) + thRow('trash_cm') + '</article>';
       case 'camera': return head('Camera AI', `${c.camera_receiving ? 'Đang nhận dữ liệu nhận diện' : 'Chưa nhận dữ liệu nhận diện gần đây'}. Chỉ ghi điểm danh khi phiên điểm danh đang mở.`) + '<button type="button" class="secondary-button" data-v6-go="monitor">Mở Giám sát</button> <button type="button" class="secondary-button" data-v6-go="attendance">Mở Sĩ số</button></article>';
       case 'rfid': return head('Đầu đọc RFID MFRC522', 'Thẻ hợp lệ mở cửa 5 giây và được tính điểm danh khi phiên đang mở. Khi đang sơ tán, quẹt thẻ = đã đến điểm tập trung.') + '<button type="button" class="secondary-button" data-v6-go="attendance">Xem lượt quẹt</button></article>';
       case 'master': return head('Hệ thống (YOLO UNO)', `${c.system_active ? 'Đang bật (RGB A0 trắng)' : 'Đang tắt (RGB A0 tắt)'}. Nút D10 bật, D9 tắt tại chỗ. Wi-Fi ${c.wifi_rssi != null ? c.wifi_rssi + ' dBm' : '—'}.`) + ctlButtons([['Bật hệ thống', 'master', true, c.system_active, dis], ['Tắt hệ thống', 'master', false, !c.system_active, dis]]) + '</article>';
@@ -200,9 +267,9 @@
     ['Cảm biến ánh sáng A1', 'Tự bật đèn theo ngưỡng', 'built', s => s?.online && s.light_pct != null ? fmt(s.light_pct) + '%' : null],
     ['Đèn LED D3', 'Tự động / thủ công', 'built', (s, c) => c ? `${c.light_on ? 'Sáng' : 'Tắt'} · ${c.light_mode === 'auto' ? 'Tự động' : 'Thủ công'}` : null, true],
     ['Quạt D7 (PWM)', 'Tốc độ 0–100%', 'built', (s, c) => c ? `${c.fan_pct}% · ${c.fan_mode === 'auto' ? 'Tự động' : 'Thủ công'}` : null, true],
-    ['Máy lạnh (relay / IR)', 'Bật khi nóng cao; khi máy lạnh chạy thì tắt quạt', 'prop', (s, c) => c && c.ac_mode ? (!c.ac_wired ? 'Firmware sẵn sàng, chưa nối dây' : `${c.ac_on ? 'Đang bật' : 'Tắt'} · ${c.ac_mode === 'auto' ? 'Tự động' : 'Thủ công'}`) : null, true],
+    ['Quạt làm máy lạnh (mạch 2, D7)', 'Bật khi nóng cao; khi máy lạnh chạy thì tắt quạt', 'auto', s => s?.ac_wired ? `${s.ac_on ? 'Đang bật' : 'Tắt'} · ${s.ac_mode === 'auto' ? 'Tự động' : 'Thủ công'}` : null],
     ['Servo cửa D13', 'Mở 5 giây bằng web hoặc thẻ RFID; có lửa thì tự mở', 'built', (s, c) => c ? (c.door_open ? 'Đang mở' : 'Đang đóng') : null, true],
-    ['Thùng rác: servo D12 + siêu âm A3/A2', 'Mở nắp khi tay gần < 10 cm', 'built', (s, c) => c ? (c.trash_open ? 'Nắp đang mở' : 'Nắp đóng') : null, true],
+    ['Thùng rác: servo D12 + siêu âm A3/A2', 'Mở nắp khi tay lại gần', 'built', (s, c) => c ? (c.trash_open ? 'Nắp đang mở' : 'Nắp đóng') : null, true],
     ['LCD 1602 (I2C)', 'Ngày giờ, nhiệt độ, ánh sáng, chữ từ web', 'built', (s, c) => c ? (c.lcd_text ? '“' + c.lcd_text + '”' : 'Hiện thông số') : null, true],
     ['RFID MFRC522 (I2C)', 'Mở cửa, điểm danh, sơ tán', 'built', s => s?.online ? 'Sẵn sàng' : null],
     ['Camera AI OhStem', 'Điểm danh AI 10 học sinh', 'built', (s, c) => c ? (c.camera_receiving ? 'Đang nhận dữ liệu' : 'Chưa nhận dữ liệu gần đây') : null, true],
@@ -341,7 +408,7 @@
 
   /* ---------- cài đặt ngưỡng ---------- */
   const SET_GROUPS = [
-    ['Tự động trên YOLO UNO (gửi xuống mạch)', [['light_threshold', 'Bật đèn khi ánh sáng dưới (%)'], ['fan_temp_threshold', 'Bật quạt khi nhiệt độ trên (°C)'], ['ac_temp_threshold', 'Bật máy lạnh khi nhiệt độ từ (°C)']]],
+    ['Tự động trên YOLO UNO (gửi xuống mạch)', [['light_threshold', 'Bật đèn khi ánh sáng dưới (%)'], ['fan_temp_threshold', 'Bật quạt khi nhiệt độ trên (°C)'], ['ac_temp_threshold', 'Bật máy lạnh khi nhiệt độ từ (°C)'], ['trash_cm', 'Mở nắp thùng rác khi tay gần hơn (cm)']]],
     ['Không khí, tiếng ồn, báo cháy', [['air_warn', 'Cảnh báo không khí kém từ (%)'], ['sound_yellow', 'Đèn vàng độ ồn từ (%)'], ['sound_red', 'Đèn đỏ độ ồn, còi nhắc trật tự từ (%)'], ['co2_warn', 'Cảnh báo CO₂ từ (ppm)'], ['noise_yellow', 'Đèn vàng tiếng ồn từ (dB)'], ['noise_red', 'Đèn đỏ tiếng ồn từ (dB)'], ['smoke_threshold', 'Ngưỡng khói MQ-2 (%)'], ['temp_rise', 'Nhiệt độ tăng nhanh (°C/phút)']]],
     ['Điểm sức khỏe lớp học', [['temp_good_min', 'Nhiệt độ tốt từ (°C)'], ['temp_good_max', 'đến (°C)'], ['light_good', 'Đủ sáng từ (%)'], ['w_temp', 'Trọng số nhiệt độ'], ['w_light', 'Trọng số ánh sáng'], ['w_co2', 'Trọng số không khí / CO₂'], ['w_noise', 'Trọng số tiếng ồn']]],
     ['Quy đổi điện năng', [['light_watts', 'Tổng công suất đèn lớp thật (W)'], ['fan_watts', 'Tổng công suất quạt lớp thật (W)'], ['ac_watts', 'Công suất máy lạnh lớp thật (W)'], ['price', 'Giá điện (đ/kWh)'], ['session_hours', 'Số giờ học mỗi ngày']]]];
@@ -430,7 +497,7 @@
   function openLogin() { const b = document.querySelector('#auth-toggle'); if (b && !S.isAdmin) b.click(); }
 
   document.addEventListener('click', async e => {
-    const el = e.target.closest('[data-v6-cmd],[data-v6-dev],[data-v6-go],[data-v6-metric],[data-v6-hours],[data-v6-delmat],[data-v6-safe],[data-v6-login],button[id^="v6-"]'); if (!el) return;
+    const el = e.target.closest('[data-v6-timer],[data-v6-cmd],[data-v6-dev],[data-v6-go],[data-v6-metric],[data-v6-hours],[data-v6-delmat],[data-v6-safe],[data-v6-login],button[id^="v6-"]'); if (!el) return;
     if (el.dataset.v6Login !== undefined) return openLogin();
     if (el.dataset.v6Go) { location.hash = el.dataset.v6Go; return; }
     if (el.dataset.v6Dev) { roomSel = el.dataset.v6Dev; const s = $('#v6-room-side'); if (s) s.innerHTML = roomSide(); return; }
@@ -439,10 +506,9 @@
     if (el.dataset.v6Cmd) {
       const [target, value] = JSON.parse(el.dataset.v6Cmd);
       if (target === 'door' && value === true && !confirm('Khu vực cửa đã an toàn? Mở cửa trong tối đa 5 giây?')) return;
-      el.disabled = true;
-      try { await post('/api/admin/command', {target, value}); notify('Đã xếp lệnh. Đợi mạch xác nhận rồi kiểm tra trạng thái thực tế.'); } catch (err) { notify(err.message); el.disabled = false; }
-      return;
+      return S.send(target, value);
     }
+    if (el.dataset.v6Timer) { const id = Number(el.dataset.v6Timer), on = el.dataset.on; return saveTimer(on === undefined ? {action:'delete', id} : {action:'toggle', id, enabled:on === '1'}, on === undefined ? 'Đã xóa hẹn giờ' : on === '1' ? 'Đã bật lại hẹn giờ' : 'Đã tạm dừng hẹn giờ'); }
     if (el.dataset.v6Delmat) { if (!confirm('Xóa học liệu này?')) return; try { await post('/api/admin/materials', {action:'delete', id:Number(el.dataset.v6Delmat)}); notify('Đã xóa'); renderMaterials(); } catch (err) { notify(err.message); } return; }
     if (el.dataset.v6Safe) { try { await post('/api/admin/evac', {action:'mark', student_id:el.dataset.v6Safe}); renderEvac(); } catch (err) { notify(err.message); } return; }
     switch (el.id) {
@@ -514,5 +580,5 @@
   })();
 
   (async () => { await loadSettings(); renderFire(); renderPage(S.page || (location.hash.slice(1) || 'overview')); })();
-  setInterval(async () => { await loadSettings(); if (S.page === 'overview') renderOverview(); }, 60000);
+  setInterval(async () => { if (S.isAdmin && S.page === 'overview' && !document.hidden) void loadTimers(); await loadSettings(); if (S.page === 'overview') renderOverview(); }, 60000);
 })();
