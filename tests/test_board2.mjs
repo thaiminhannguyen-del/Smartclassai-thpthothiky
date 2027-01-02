@@ -35,6 +35,8 @@ r = await b1(); ck(r.body.alarm_level === 1 && alarms() === '1', 'mạch 1 gửi
 r = await b2({flame: true, smoke_pct: 75}); ck(r.body.alarm_level === 2 && alarms() === '1,2', 'lửa + khói = cháy');
 await b1(); await b2({flame: true, smoke_pct: 75}); ck(alarms() === '1,2', 'cháy kéo dài ghi một lần');
 r = await b2(); ck(r.body.alarm_level === 0 && (await pub()).alarm_level === 0, 'hết dấu hiệu');
+r = await b2({flame: true, flame_long: true, smoke_pct: null}); ck(r.body.alarm_level === 2 && (await b1()).body.alarm_level === 2 && /kéo dài/.test((await pub()).alarm_reasons), 'chưa có MQ-2: lửa kéo dài = cháy, mạch 1 gửi xen kẽ vẫn giữ');
+r = await b2({flame: false, flame_long: true}); ck(r.body.alarm_level === 0, 'không có lửa thì bỏ flame_long');
 await b1({temp_rise: 3}); r = await b2({smoke_pct: 60}); ck(r.body.alarm_level === 2 && /Khói/.test((await pub()).alarm_reasons) && /Nhiệt độ/.test((await pub()).alarm_reasons), 'nhiệt tăng (mạch 1) + khói (mạch 2) = cháy, còi mạch 2 nhận mức 2');
 await b1(); await b2();
 

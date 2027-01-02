@@ -1,6 +1,7 @@
 D = {
 "Đang có báo cháy":"Fire alarm active","Có":"Yes","Cảnh báo sớm: cần kiểm tra":"Early warning: please check",
 # Mạch số 2 (an toàn)
+"Chưa có số đo khói: lửa kéo dài trên 5 giây cũng báo CHÁY.":"No smoke reading: a flame lasting over 5 s also counts as FIRE.","Lửa kéo dài trên 5 giây":"Flame lasting over 5 s",
 "Không khí":"Air quality","Không khí MQ-135":"Air quality MQ-135","Độ ồn":"Noise level","Không khí · tiếng ồn":"Air · noise","Kém – mở cửa sổ":"Poor – open a window","MQ-135: số càng cao, không khí càng kém":"MQ-135: the higher the number, the worse the air","Mạch an toàn ngoại tuyến":"Safety board offline",
 "YOLO UNO số 2 (mạch an toàn)":"YOLO UNO no. 2 (safety board)","Đọc lửa, khói, không khí, âm thanh và bật còi, kể cả khi mất Wi-Fi":"Reads flame, smoke, air and sound and sounds the buzzer, even without Wi-Fi",
 "Chất lượng không khí MQ-135 (mạch 2, A0)":"Air quality MQ-135 (board 2, A0)","Cảm biến âm thanh (mạch 2, A1)":"Sound sensor (board 2, A1)","MQ-2 khói/gas (mạch 2, A2)":"MQ-2 smoke/gas (board 2, A2)","Cảm biến lửa (mạch 2, D3)":"Flame sensor (board 2, D3)","Còi báo (mạch 2, D5)":"Buzzer (board 2, D5)",

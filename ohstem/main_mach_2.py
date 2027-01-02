@@ -1,7 +1,8 @@
 # SCAI V6 - MACH YOLO UNO SO 2 (mach an toan): lua, khoi, chat luong khong khi, am thanh, coi bao.
 # Mach so 1 (ohstem/main.py) giu nguyen day va chan. Hai mach chay doc lap, cung gui len mot Worker.
-# Cam day (module OhStem, day Grove, 3.3V):
-#   A0 = MQ-135 (khong khi)   A1 = am thanh   A2 = MQ-2 (khoi/gas)   D3 = cam bien lua   D5 = coi bao
+# Cam day (module OhStem, day Grove), theo chu in tren mach:
+#   cong A1-A0 = MQ-135 (khong khi)   cong A2-A1 = am thanh   cong D4-D3 = cam bien lua   cong D6-D5 = coi bao
+#   cong A3-A2 = de danh cho MQ-2 (khoi/gas), CHUA CO
 # Coi tu keu tai cho, KHONG can Wi-Fi. Day la mo hinh hoc tap, khong thay the he thong PCCC dat chuan.
 # Khong chia se file da dien mat khau. DEVICE_TOKEN dung CHUNG voi mach so 1.
 WIFI_SSID = 'NHAP_WIFI_SSID'
@@ -24,7 +25,7 @@ import json
 # Chan de trong ma van bat se doc ra so rac va co the bao dong gia.
 AIR_PIN = A0_PIN
 SOUND_PIN = A1_PIN
-SMOKE_PIN = A2_PIN
+SMOKE_PIN = None         # Chua co MQ-2. Khi da cam MQ-2 vao cong A3-A2: doi thanh A2_PIN
 FLAME_PIN = D3_PIN
 BUZZER_PIN = D5_PIN
 
@@ -34,6 +35,7 @@ SMOKE_THRESHOLD = 40     # %; web gui nguong moi xuong
 MQ_WARMUP_MS = 60000     # MQ-2/MQ-135 can nong len; truoc do khong dung so do
 SAMPLE_MS = 100
 FLAME_SAMPLES = 3        # 3 lan doc lien tiep (0,3 giay) moi tin
+FLAME_LONG_MS = 5000     # chi dung khi CHUA co MQ-2: lua keo dai 5 giay = chay
 HOLD_MS = 10000          # giu moi dau hieu them 10 giay de coi va web khong nhap nhay
 MUTE_MS = 120000         # tat coi tu web: 2 phut, sau do neu van con nguy hiem thi keu lai
 TEST_MS = 2000
@@ -48,11 +50,12 @@ buzzer = Pins(BUZZER_PIN) if BUZZER_PIN is not None else None
 wifi = network.WLAN(network.STA_IF)
 
 state = {'air_pct': None, 'sound_pct': None, 'smoke_pct': None, 'flame': None,
-         'level': 0, 'flame_tick': None, 'smoke_tick': None, 'server_level': 0, 'server_tick': None,
+         'level': 0, 'flame_tick': None, 'smoke_tick': None, 'long_tick': None, 'flame_since': None, 'server_level': 0, 'server_tick': None,
          'mute_until': None, 'mute_level': 0, 'test_until': None, 'buzzer_on': False, 'sync_now': False}
 boot_tick = time.ticks_ms()
 warm = False
 flame_count = 0
+flame_miss = 0
 sound_peak = None
 sound_peaks = []
 pending_acks = []
@@ -92,7 +95,7 @@ def recent(key, tick):
 
 def sample(tick):
     # Goi moi 100 ms.
-    global warm, flame_count
+    global warm, flame_count, flame_miss
     if not warm and time.ticks_diff(tick, boot_tick) >= MQ_WARMUP_MS: warm = True
     if warm:
         state['smoke_pct'] = smooth(state['smoke_pct'], read_pct(smoke_in))
@@ -100,7 +103,15 @@ def sample(tick):
     if flame_in is not None:
         try:
             flame_count = min(FLAME_SAMPLES, flame_count + 1) if flame_in.read_digital() == FLAME_ON_VALUE else 0
-            if flame_count >= FLAME_SAMPLES: state['flame_tick'] = tick
+            if flame_count >= FLAME_SAMPLES:
+                flame_miss = 0
+                state['flame_tick'] = tick
+                if state['flame_since'] is None: state['flame_since'] = tick
+                if smoke_in is None and time.ticks_diff(tick, state['flame_since']) >= FLAME_LONG_MS: state['long_tick'] = tick
+            else:
+                # Ngon lua chap chon: chi tinh lai tu dau khi 10 lan doc lien (1 giay) khong thay lua
+                flame_miss += 1
+                if flame_miss >= 10: state['flame_since'] = None
             state['flame'] = recent('flame_tick', tick)
         except Exception as exc:
             flame_count = 0
@@ -130,10 +141,11 @@ def close_sound_second():
 
 
 def update_level(tick):
-    # 1 dau hieu = canh bao som, lua + khoi = chay. Giong quy tac tren web.
+    # 1 dau hieu = canh bao som, 2 dau hieu = chay. Giong quy tac tren web.
+    # Co MQ-2: lua + khoi. Chua co MQ-2: lua + lua keo dai tren 5 giay.
     smoke = state['smoke_pct']
     if smoke is not None and smoke >= SMOKE_THRESHOLD: state['smoke_tick'] = tick
-    level = (1 if state['flame'] else 0) + (1 if recent('smoke_tick', tick) else 0)
+    level = (1 if state['flame'] else 0) + (1 if recent('smoke_tick', tick) or recent('long_tick', tick) else 0)
     if level > state['level']: state['sync_now'] = True   # bao len web ngay, khong doi 3,5 giay
     state['level'] = level
 
@@ -308,6 +320,7 @@ def snapshot():
         if state[k] is not None: readings[k] = round(state[k], 1)
     if state['flame'] is not None: readings['flame'] = state['flame']
     tick = time.ticks_ms()
+    if recent('long_tick', tick): readings['flame_long'] = True
     level = alarm_level(tick)
     return {'device_id': DEVICE_ID, 'readings': readings,
             'controls': {'buzzer_wired': buzzer is not None, 'buzzer_on': buzzer is not None and level > 0 and not is_muted(tick, level)},
@@ -413,7 +426,7 @@ yolo_uno.deinit = deinit
 
 
 async def main():
-    print('SCAI V6 MACH 2: A0 MQ-135, A1 am thanh, A2 MQ-2, D3 lua, D5 coi')
+    print('SCAI V6 MACH 2: A0 MQ-135, A1 am thanh, D3 lua, D5 coi, MQ-2:' + ('chua co' if SMOKE_PIN is None else 'A2'))
     if buzzer is not None: buzzer.write_digital(0)
     create_task(task_sample())
     create_task(task_buzzer())

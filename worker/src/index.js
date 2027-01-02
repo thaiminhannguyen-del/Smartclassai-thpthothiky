@@ -53,6 +53,7 @@ function fireLevel(r, cfg) {
   const reasons = [];
   if (r.smoke_pct != null && r.smoke_pct >= cfg.smoke_threshold) reasons.push('Khói/gas vượt ngưỡng');
   if (r.flame === 1) reasons.push('Cảm biến lửa phát hiện lửa');
+  if (r.flame_long === 1) reasons.push('Lửa kéo dài trên 5 giây'); // mạch 2 chỉ gửi khi chưa lắp MQ-2
   if (r.temp_rise != null && r.temp_rise >= cfg.temp_rise) reasons.push('Nhiệt độ tăng nhanh');
   // Chống báo động giả: 2 dấu hiệu mới là cháy, 1 dấu hiệu là cảnh báo sớm.
   return { level: reasons.length >= 2 ? 2 : reasons.length, reasons };
@@ -546,7 +547,7 @@ async function safetyAck(request,env){
 async function updateSafety(env, cfg, t, prevLevel) {
   const main = await readTelemetry(env), second = await readTelemetry(env, SAFETY_ID);
   const x = safetyReadings(main, second, t), m = isFresh(main, t) ? main : null;
-  const fireNow = fireLevel({smoke_pct: x.smoke_pct, flame: x.flame, temp_rise: m?.temp_rise ?? null}, cfg);
+  const fireNow = fireLevel({smoke_pct: x.smoke_pct, flame: x.flame, flame_long: isFresh(second, t) ? second.flame_long : null, temp_rise: m?.temp_rise ?? null}, cfg);
   await env.DB.prepare('UPDATE telemetry SET alarm_level=?,alarm_reasons=? WHERE device_id IN (?,?)').bind(fireNow.level, fireNow.reasons.join(', '), DEVICE_ID, SAFETY_ID).run();
   // Lịch sử: mỗi phút một dòng, giữ 35 ngày
   const lastReading = await env.DB.prepare('SELECT MAX(ts) AS ts FROM readings').first();
@@ -579,10 +580,10 @@ async function syncSafetyBoard(payload, env) {
   const r = payload.readings, control = payload.controls || {}, t = now();
   if (!r || typeof r !== 'object' || Array.isArray(r)) return error(400, 'Thiếu dữ liệu cảm biến');
   const cfg = await readSettings(env), before = await alarmBefore(env);
-  await env.DB.prepare(`INSERT INTO telemetry(device_id,received_at,wifi_rssi,smoke_pct,flame,air_pct,sound_pct,buzzer_wired,buzzer_on) VALUES(?,?,?,?,?,?,?,?,?)
+  await env.DB.prepare(`INSERT INTO telemetry(device_id,received_at,wifi_rssi,smoke_pct,flame,air_pct,sound_pct,buzzer_wired,buzzer_on,flame_long) VALUES(?,?,?,?,?,?,?,?,?,?)
     ON CONFLICT(device_id) DO UPDATE SET received_at=excluded.received_at,wifi_rssi=excluded.wifi_rssi,smoke_pct=excluded.smoke_pct,flame=excluded.flame,
-    air_pct=excluded.air_pct,sound_pct=excluded.sound_pct,buzzer_wired=excluded.buzzer_wired,buzzer_on=excluded.buzzer_on`).bind(
-    SAFETY_ID, t, num(r.wifi_rssi, -120, 0), num(r.smoke_pct, 0, 100), typeof r.flame === 'boolean' ? bool(r.flame) : null, num(r.air_pct, 0, 100), num(r.sound_pct, 0, 100), bool(control.buzzer_wired === true), bool(control.buzzer_on === true)).run();
+    air_pct=excluded.air_pct,sound_pct=excluded.sound_pct,buzzer_wired=excluded.buzzer_wired,buzzer_on=excluded.buzzer_on,flame_long=excluded.flame_long`).bind(
+    SAFETY_ID, t, num(r.wifi_rssi, -120, 0), num(r.smoke_pct, 0, 100), typeof r.flame === 'boolean' ? bool(r.flame) : null, num(r.air_pct, 0, 100), num(r.sound_pct, 0, 100), bool(control.buzzer_wired === true), bool(control.buzzer_on === true), bool(r.flame === true && r.flame_long === true)).run();
   const level = await updateSafety(env, cfg, t, before);
   const acked = await applyAcks(env, payload, SAFETY_ID, t);
   return respond({ok: true, accepted_acks: acked, commands: await pendingCommands(env, SAFETY_ID), config: {smoke_threshold: cfg.smoke_threshold}, alarm_level: level});

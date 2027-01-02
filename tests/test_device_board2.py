@@ -11,8 +11,10 @@ class In(g['Pin']):
     def read_digital(self): return val.get(self.pin, 0)
 pins.Pins = In
 path = g['ROOT'] / 'ohstem/main_mach_2.py'
-def boot():
-    clock[0] = 1000; val.clear(); return g['load'](path)
+def boot(mq2=True):
+    clock[0] = 1000; val.clear(); m = g['load'](path); ck(m['smoke_in'] is None, 'mac dinh: chua co MQ-2')
+    if mq2: m['smoke_in'] = In(pins.A2_PIN)
+    return m
 def run(m, ms):
     on = total = 0
     for _ in range(ms // 100):
@@ -52,6 +54,19 @@ for bad in (0, 101, True, '30'): m['handle_sync_result'](empty, {'ok': True, 'co
 ck(m['SMOKE_THRESHOLD'] == 40, 'nguong sai bi bo qua')
 # goi HTTPS chan chuong trinh: dang chay thi coi keu lien tuc
 val[pins.D3_PIN] = 1; val[pins.A2_PIN] = 90; run(m, 80000); m['before_blocking'](); ck(s['buzzer_on'] is True, 'coi khong im khi dang gui mang')
+# CHUA co MQ-2 (bo module hien co): lua keo dai 5 giay = chay, khong can Wi-Fi
+q = boot(False); z = q['state']; val[pins.D3_PIN] = 1
+d = run(q, 4000); ck(z['level'] == 1 and d < .2 and 'flame_long' not in q['snapshot']()['readings'], 'lua ngan: chi bip')
+z['sync_now'] = False; run(q, 1500); ck(z['level'] == 2 and z['sync_now'] and q['snapshot']()['readings']['flame_long'] is True and run(q, 3000) > .6, 'lua tren 5 giay: keu don dap')
+val[pins.D3_PIN] = 0; run(q, 11000); ck(z['level'] == 0, 'tat lua: im sau 10 giay')
+for _ in range(6): val[pins.D3_PIN] = 1; run(q, 1000); val[pins.D3_PIN] = 0; run(q, 1500)
+ck(z['level'] == 1, 'chop ngan lap lai khong thanh chay')
+run(q, 11000)
+for _ in range(8): val[pins.D3_PIN] = 1; run(q, 600); val[pins.D3_PIN] = 0; run(q, 200)
+ck(z['level'] == 2, 'ngon lua chap chon van tinh la keo dai')
+val[pins.D3_PIN] = 0; run(q, 12000); val[pins.D3_PIN] = 1; run(q, 500); clock[0] += 5000; run(q, 300); ck(z['level'] == 2, 'HTTPS chan 5 giay khong lam dem lai tu dau')
+# co MQ-2 thi lua keo dai mot minh van la canh bao som
+w = boot(); val[pins.D3_PIN] = 1; run(w, 9000); ck(w['state']['level'] == 1, 'co MQ-2: can them khoi')
 # am thanh
 for peak in (10, 20, 30, 40, 50): val[pins.A1_PIN] = peak; m['sample_sound'](); val[pins.A1_PIN] = 0; m['sample_sound'](); m['close_sound_second']()
 ck(s['sound_pct'] == 30, 'do on = trung binh 5 dinh')
