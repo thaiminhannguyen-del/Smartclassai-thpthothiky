@@ -1,7 +1,7 @@
 # SCAI V6 – nâng cấp từ V5
 
 V6 giữ nguyên V5: giao diện, đăng nhập quản trị, phiên điểm danh AI + RFID, giao thức `POST /api/device/sync`,
-khóa `X-Device-Key`, cơ sở dữ liệu D1 hiện có và **toàn bộ chân cắm** (D3 đèn, D7 quạt, D13 cửa, D12 thùng rác,
+khóa `X-Device-Key`, cơ sở dữ liệu D1 hiện có và **các chân cắm** (đèn cổng D4-D3, quạt cổng D8-D7: từ 02/01/2027 điều khiển ở D4 và D8, đổi được ở đầu `ohstem/main.py`; D13 cửa, D12 thùng rác,
 A3/A2 siêu âm, A1 ánh sáng, A0 RGB, D9/D10 nút, LCD, DHT20, RFID). Chỉ **thêm** chức năng mới.
 
 ## Mới trong V6

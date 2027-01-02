@@ -9,7 +9,7 @@ import tempfile
 with tempfile.TemporaryDirectory() as tmp:
     m['QUEUE_PATH'] = str(Path(tmp) / 'q.json')
     # Pins unchanged
-    ck(m['led_D3'].pin == g['pins'].D3_PIN and m['servo_D13'].pin == g['pins'].D13_PIN, 'V5 pins unchanged')
+    ck(m['servo_D13'].pin == g['pins'].D13_PIN, 'door pin unchanged')
     # Web thresholds
     m['apply_web_config']({'light_threshold': 40, 'fan_temp_threshold': 28})
     ck(m['LIGHT_THRESHOLD'] == 40 and m['FAN_TEMP_THRESHOLD'] == 28, 'thresholds from web')

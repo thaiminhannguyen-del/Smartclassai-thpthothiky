@@ -41,7 +41,7 @@ class WLAN:
     def __init__(self,*args): pass
     def status(self,*args): return -50
 def run_loop(coro): coro.close()
-pins=module('pins',**{f'{p}_PIN':i for i,p in enumerate(['A0','A1','A2','A3','D3','D5','D6','D7','D9','D10','D12','D13'])})
+pins=module('pins',**{f'{p}_PIN':i for i,p in enumerate(['A0','A1','A2','A3','D3','D4','D5','D6','D7','D8','D9','D10','D12','D13'])})
 pins.Pins=Pin;pins.RGBLed=Led;pins.hex_to_rgb=lambda c:c
 module('yolo_uno',run_loop=run_loop,neopix=Led(),asleep_ms=asyncio.sleep,create_task=lambda c:c.close())
 module('lcd1602',LCD1602=Display);module('dht20',DHT20=Dht);module('abutton',aButton=Button)
@@ -60,7 +60,11 @@ m=load(ROOT/'ohstem/main.py');s=m['state']
 with tempfile.TemporaryDirectory() as tmp:
     m['QUEUE_PATH']=str(Path(tmp)/'queue.json')
     ck(s['system_active'] is True,'master default ON')
-    ck(m['led_D3'].pin==pins.D3_PIN and m['fan_D7'].pin==pins.D7_PIN,'D3/D7 unchanged')
+    ck([x.pin for x in m['light_outs']]==[pins.D4_PIN,pins.D3_PIN] and m['fan_out'].pin==pins.D8_PIN and m['fan_rest'].pin==pins.D7_PIN,'light D4+D3, fan D8')
+    m['write_light'](True);ck(all(x.digital==1 for x in m['light_outs']),'light on both wires')
+    m['write_light'](False);ck(all(x.digital==0 for x in m['light_outs']),'light off both wires')
+    m['write_fan'](60);ck(m['fan_out'].analog==614 and m['fan_rest'].digital==0,'fan PWM on D8, D7 held low');m['write_fan'](0);ck(m['fan_out'].analog==0,'fan off')
+    used=[pins.D3_PIN,pins.D4_PIN,pins.D7_PIN,pins.D8_PIN,pins.D13_PIN,pins.D12_PIN,pins.D9_PIN,pins.D10_PIN,pins.A0_PIN,pins.A1_PIN,pins.A2_PIN,pins.A3_PIN];ck(len(set(used))==12,'no pin used twice')
     ck(m['servo_D13'].pin==pins.D13_PIN and m['servo_D12'].pin==pins.D12_PIN,'new servo pins')
     ck(m['trash_sensor'].args==(pins.A3_PIN,pins.A2_PIN),'ultrasonic pins')
     ck(m['light_A1'].pin==pins.A1_PIN and m['rgb_A0'].args==(pins.A0_PIN,4),'light/RGB pins')
