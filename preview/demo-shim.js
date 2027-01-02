@@ -6,7 +6,7 @@
   const now = () => Date.now(), today = (ms = now()) => new Date(ms + 7 * 3600e3).toISOString().slice(0, 10);
   const hourVN = ms => { const d = new Date(ms + 7 * 3600e3); return d.getUTCHours() + d.getUTCMinutes() / 60; };
   const uuid = () => 'xxxxxxxx-xxxx-4xxx-8xxx-xxxxxxxxxxxx'.replace(/x/g, () => (Math.random() * 16 | 0).toString(16));
-  const SET_DEF = {light_threshold:30,fan_temp_threshold:30,co2_warn:1000,noise_yellow:55,noise_red:70,air_warn:35,sound_yellow:20,sound_red:40,smoke_threshold:40,temp_rise:2,temp_good_min:25,temp_good_max:30,light_good:40,w_temp:25,w_light:25,w_co2:25,w_noise:25,light_watts:160,fan_watts:120,ac_temp_threshold:33,ac_watts:1000,price:2000,session_hours:8};
+  const SET_DEF = {light_threshold:30,fan_temp_threshold:30,co2_warn:1000,noise_yellow:55,noise_red:70,air_warn:35,sound_yellow:20,sound_red:40,noise_buzzer:1,smoke_threshold:40,temp_rise:2,temp_good_min:25,temp_good_max:30,light_good:40,w_temp:25,w_light:25,w_co2:25,w_noise:25,light_watts:160,fan_watts:120,ac_temp_threshold:33,ac_watts:1000,price:2000,session_hours:8};
   // Đăng nhập giáo viên ở trang Học tập (demo) cũng mở quyền điều khiển, giống web thật
   const adm = v => { try { if (v === undefined) return sessionStorage.getItem('scai-demo-admin') === '1'; sessionStorage.setItem('scai-demo-admin', v ? '1' : ''); if (!v) sessionStorage.removeItem('scai-demo-role'); } catch { return false; } };
   const D = {admin:adm(), settings:{...SET_DEF}, fire:0,

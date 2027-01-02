@@ -8,7 +8,7 @@ ck, clock, pins = g['ck'], g['clock'], g['pins']
 val = {}
 class In(g['Pin']):
     def read_analog_percent(self): return val.get(self.pin, 5)
-    def read_digital(self): return val.get(self.pin, 0)
+    def read_digital(self): return 1 - val.get(self.pin, 0)   # module that: khong lua = 1, co lua = 0
 pins.Pins = In
 path = g['ROOT'] / 'ohstem/main_mach_2.py'
 def boot(mq2=True):
@@ -69,15 +69,41 @@ def sound(level, seconds):
 ck(sound(20, 20) == (0, 0) and s['sound_pct'] == 20, 'lop binh thuong: im')
 ck(sound(60, 2)[0] == 0, 'on 2 giay (roi sach, ho): khong nhac')
 ck(sound(20, 10)[0] == 0, 'het on: khong nhac')
-b, t = sound(60, 12); ck(b == 3 and t < 500, 'on lau: 3 tieng bip ngan (%d, %d ms)' % (b, t))
-ck(sound(60, 15)[0] == 0 and s['sound_pct'] == 60, 'chua du 30 giay: khong nhac lai, khong tinh tieng coi vao do on')
-ck(sound(60, 15)[0] == 3, 'van on: nhac lai sau 30 giay')
-ck(sound(20, 60)[0] == 0, 'im lang tro lai: coi khong tu nhac vi tieng cua chinh no')
-m['apply_command']({'target': 'buzzer', 'value': 'mute'}); ck(sound(80, 100)[0] == 0, 'tat coi 2 phut cho gio hoat dong nhom'); ck(sound(80, 30)[0] == 3, 'het 2 phut: nhac lai')
+b, t = sound(60, 8); ck(1 <= b <= 4 and m['snapshot']()['controls']['buzzer_on'], 'on 5 giay: bat dau bip, web thay coi dang keu (%d)' % b)
+b, t = sound(60, 120); ck(75 <= b <= 85 and .3 < t / 120000 < .36, 'con on 2 phut: bip deu khong ngung (%d)' % b)
+ck(55 < s['sound_pct'] < 61, 'do on gui web la cua lop, khong phai tieng coi (%.0f)' % s['sound_pct'])
+sound(38, 10); ck(s['noise_tick'] is not None, 'chi giam sat nguong: chua thoi')
+b, t = sound(20, 6); ck(b <= 4 and s['noise_tick'] is None and not s['buzzer_on'], 'trat tu hon: thoi keu trong 6 giay (%d)' % b)
+ck(sound(20, 60)[0] == 0 and not m['snapshot']()['controls']['buzzer_on'], 'im lang: coi khong tu nhac vi tieng cua chinh no')
+sound(70, 10); ck(s['noise_tick'] is not None, 'on lai: bip lai')
+m['apply_command']({'target': 'buzzer', 'value': 'mute'}); ck(sound(80, 100)[0] == 0, 'tat coi 2 phut cho gio hoat dong nhom'); ck(sound(80, 30)[0] > 5, 'het 2 phut con on: bip lai')
+val[pins.D3_PIN] = 1; run(m, 400); ck(run(m, 5000) == 1, 'dang nhac ma co lua: chuyen sang keu lien mot hoi')
+val[pins.D3_PIN] = 0; run(m, 4000); sound(20, 20); ck(not s['buzzer_on'], 'het lua, lop yen: im')
+def switch(v): m['handle_sync_result'](empty, {'ok': True, 'config': {'noise_buzzer': v}})
+sound(70, 10); switch(0); ck(sound(90, 300) == (0, 0) and s['sound_pct'] == 90, 'gio ra choi: tat 5 phut khong keu, van do on')
+val[pins.D3_PIN] = 1; run(m, 400); ck(run(m, 3000) == 1, 'tat nhac on: co lua van keu'); val[pins.D3_PIN] = 0; run(m, 4000)
+for bad in (None, 'x', 5): switch(bad); ck(m['NOISE_ON'] is False, 'gia tri la: giu nguyen')
+switch(1); ck(sound(90, 10)[0] > 3, 'bat lai: nhac on nhu cu'); sound(20, 20)
+sound(70, 10); m['sound_in'] = None
+for _ in range(3): clock[0] += 1000; m['buzzer_step'](clock[0]); clock[0] += 600; m['sample_sound'](); m['close_sound_second']()
+m['buzzer_step'](clock[0]); ck(s['noise_tick'] is None and s['sound_pct'] is None, 'mat cam bien am thanh: thoi keu'); m['sound_in'] = In(pins.A1_PIN)
 # chua lap: khong gui so bia
 for k in ('air_in', 'sound_in', 'smoke_in', 'flame_in', 'buzzer'): m[k] = None
 s.update(air_pct=None, sound_pct=None, smoke_pct=None, flame=None); run(m, 1000); m['sample_sound'](); m['close_sound_second']()
 snap = m['snapshot'](); ck(set(snap['readings']) == {'wifi_rssi'} and snap['controls'] == {'buzzer_wired': False, 'buzzer_on': False}, 'chua lap thi khong gui')
+# coi OhStem: PWM 2,5 kHz, khong dung muc bat/tat
+import sys
+made = []
+class PWM:
+    def __init__(self, pin, freq, duty): self.pin, self.freq, self.log = pin, freq, [duty]; made.append(self)
+    def duty(self, v): self.log.append(v)
+sys.modules['machine'].Pin = lambda n: n; sys.modules['machine'].PWM = PWM
+w = boot(False); w['buzzer'].writes.clear(); val[pins.D3_PIN] = 1; run(w, 1000); val[pins.D3_PIN] = 0; run(w, 4000)
+ck(made[0].pin == pins.D5_PIN and made[0].freq == 2500 and made[0].log == [0, 512, 0] and not w['buzzer'].writes, 'coi keu bang PWM 2,5 kHz roi tat han')
+del sys.modules['machine'].PWM; w = boot(False); ck(w['tone'] is None, 'may khong tao duoc PWM rieng')
+val[pins.D3_PIN] = 1; run(w, 1000); ck(w['buzzer'].analog == 512, 'dung PWM cua thu vien OhStem')
+# mac dinh cua mach that: chan D3 = 1 khi khong co lua thi khong bao
+w = boot(False); ck(run(w, 20000) == 0 and w['state']['flame'] is False and w['flame_raw'] == 1, 'chan D3 = 1: khong co lua, coi im')
 # phan HTTPS chep nguyen tu mach 1: sua mot ben phai sua ca hai
 a, b = (g['ROOT'] / 'ohstem/main.py').read_text(encoding='utf-8'), path.read_text(encoding='utf-8')
 cut = lambda t: t[t.index('def _write_all('):t.index('async def join_wifi')]

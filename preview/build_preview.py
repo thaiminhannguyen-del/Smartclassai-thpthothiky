@@ -9,7 +9,7 @@ html = re.sub(r'\s*<link rel="(manifest|apple-touch-icon|icon)"[^>]*>', '', html
 html = re.sub(r'\s*<link rel="stylesheet" href="\./(styles|v6|theme)\.css[^"]*">', '', html)
 html = html.replace('./icons/logo-original.png', logo).replace('./hoc-tap#', './hoc-tap.html#').replace('href="./hoc-tap"', 'href="./hoc-tap.html"').replace('./giam-sat#', './giam-sat.html#')
 html = re.sub(r'\s*<script src="\./(app|v6)\.js[^"]*" defer></script>', '', html)
-html = html.replace('<script src="./i18n.js?v=scai-v6-m4"></script>', '<script>' + (P / 'i18n.js').read_text(encoding='utf-8') + '</script>')
+html = html.replace('<script src="./i18n.js?v=scai-v6-m6"></script>', '<script>' + (P / 'i18n.js').read_text(encoding='utf-8') + '</script>')
 html = html.replace('<title>SMART CLASS AI | Tổng quan</title>', '<title>SMART CLASS AI V6 – bản xem trước</title>\n  <meta name="claude:search" content="Bản xem trước bảng điều khiển lớp học thông minh SCAI V6 bằng tiếng Việt, chạy chế độ demo với số liệu mô phỏng. Theo dõi nhiệt độ, độ ẩm, ánh sáng, CO2, tiếng ồn, báo cháy, sơ đồ lớp bấm để điều khiển đèn quạt cửa, điểm danh AI và RFID, sơ tán, học liệu, điện năng. Có trang giới thiệu dự án, menu ngang trên cùng, tông xanh dương.">\n  <style>' + css + '''
 #demo-bar{position:relative;z-index:60;background:#1a1400;color:#ffd43b;border-bottom:2px solid #ffd43b;display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;justify-content:space-between;padding:10px 18px;font:600 15px/1.4 system-ui,sans-serif}
 #demo-bar button{min-height:40px;border-radius:10px;border:0;background:#ffd43b;color:#1a1400;font-weight:700;padding:0 14px;cursor:pointer}
