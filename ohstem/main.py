@@ -1,7 +1,7 @@
-# SCAI V6 HTTPS - YOLO UNO / OhStem - current hardware (V5 pins unchanged)
+# SCAI V6 HTTPS - YOLO UNO / OhStem - current hardware (den va quat: xem LIGHT_PINS, FAN_PIN)
 # V6: nhan nguong tu web, hien chu tu web len LCD. Lua, khong khi, do on, coi nam o MACH 2 (main_mach_2.py);
 # hai mach trao doi qua cung Wi-Fi: mach 2 thay lua thi mach nay mo cua D13 va giu mo.
-# D3 light, D7 fan, D13 RFID door, D12 trash lid, A3/A2 ultrasonic.
+# D4+D3 light (cong D4-D3), D8 fan (cong D8-D7), D13 RFID door, D12 trash lid, A3/A2 ultrasonic.
 # A0 RGB (4), A1 light, D9 OFF, D10 ON; LCD1602, RFID, DHT20 I2C.
 # Do not share this configured file. DEVICE_TOKEN must match the one set on Netlify.
 WIFI_SSID = 'NHAP_WIFI_SSID'
@@ -47,6 +47,14 @@ try:
 except ImportError:
     import ubinascii as binascii
 
+# CHAN DEN VA QUAT: muon doi chan chi sua 3 dong nay roi nap lai.
+# Den cam cong D4-D3. Xuat cung tin hieu ra ca hai chan, vi module LED OhStem chi noi mot trong hai day tin hieu.
+LIGHT_PINS = (D4_PIN, D3_PIN)
+# Quat cam cong D8-D7. Quat mini OhStem co hai day: mot day quay xuoi, mot day quay nguoc; day con lai phai giu o 0.
+# Gio thoi nguoc chieu thi doi cho hai chan: FAN_PIN = D7_PIN va FAN_REST_PIN = D8_PIN.
+FAN_PIN = D8_PIN
+FAN_REST_PIN = D7_PIN
+
 STUDENTS = {'3D:AB:2A:06': 'THANH TAN', 'EB:B2:4B:05': 'CHI KIEN'}
 QUEUE_PATH = 'lhtm_events.json'
 MAX_EVENTS = 30
@@ -64,8 +72,9 @@ TRASH_CLOSE_MS = 3000
 TRASH_DISTANCE_CM = 10
 
 light_A1 = Pins(A1_PIN)
-led_D3 = Pins(D3_PIN)
-fan_D7 = Pins(D7_PIN)
+light_outs = [Pins(p) for p in LIGHT_PINS]
+fan_rest = Pins(FAN_REST_PIN)
+fan_out = Pins(FAN_PIN)
 ac_out = Pins(AC_PIN) if AC_PIN is not None else None
 servo_D13 = Pins(D13_PIN)
 servo_D12 = Pins(D12_PIN)
@@ -176,13 +185,14 @@ def trash_step(distance, tick):
 
 
 def write_light(on):
-    led_D3.write_digital(1 if on else 0)
+    for out in light_outs: out.write_digital(1 if on else 0)
     state['light_on'] = bool(on)
 
 
 def write_fan(pct):
     pct = int(clamp(int(pct),0,100))
-    fan_D7.write_analog(int(round(pct*1023/100)))
+    fan_rest.write_digital(0)   # ca hai day cung co dien thi quat bi ham
+    fan_out.write_analog(int(round(pct*1023/100)))
     state['fan_pct'] = pct
 
 
@@ -991,7 +1001,7 @@ yolo_uno.deinit = deinit
 
 
 async def main():
-    print('SCAI V6 HTTPS: D3 LED D7 FAN D13 RFID D12 TRASH A3/A2 A1 A0 D9/D10 AC:' + ('mach 2' if AC_PIN is None else 'mach 1'))
+    print('SCAI V6 HTTPS: D4+D3 LED D8 FAN D13 RFID D12 TRASH A3/A2 A1 A0 D9/D10 AC:' + ('mach 2' if AC_PIN is None else 'mach 1'))
     load_scans()
     write_light(False)
     write_fan(0)
