@@ -6,6 +6,10 @@ import {writeFileSync, rmSync} from 'node:fs';
 export default async (req, context) => {
   if (context.deploy?.context === 'production') return new Response('404', {status: 404});
   const out = {}, step = async (k, f) => { try { out[k] = await f(); } catch (e) { out[k] = 'LOI ' + e.name + ': ' + String(e.message).slice(0, 300); } };
+  await step('token', () => { // chỉ thời hạn, không trả khóa
+    const c = JSON.parse(Buffer.from(globalThis.netlifyBlobsContext || process.env.NETLIFY_BLOBS_CONTEXT || '', 'base64').toString()), p = String(c.token || '').split('.');
+    let j = {}; for (const x of p) try { j = {...j, ...JSON.parse(Buffer.from(x, 'base64url').toString())}; } catch {}
+    return {parts: p.length, fields: Object.keys(j), exp: j.exp, now: Math.round(Date.now() / 1000), left_s: j.exp ? j.exp - Math.round(Date.now() / 1000) : null}; });
   const st = getStore({name: 'scai-db', consistency: 'strong'}), KEY = 'scai.sqlite.gz'; let g, raw;
   await step('meta', () => st.getMetadata(KEY));
   await step('list', async () => (await st.list()).blobs.map(b => [b.key, b.etag]));

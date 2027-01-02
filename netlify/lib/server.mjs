@@ -20,7 +20,7 @@ export function createServer({store, migrations, vars}) {
   async function health(v) {
     const out = {ok: false, admin_password: !!v.ADMIN_PASSWORD, device_token: !!v.DEVICE_TOKEN, database: false};
     try { const s = await db.session(); try { await s.DB.prepare('SELECT COUNT(*) AS n FROM telemetry').first(); await s.commit(); out.database = true; } finally { s.close(); } }
-    catch (e) { if (e instanceof Conflict) out.database = true; else console.error('health', e); }
+    catch (e) { if (e instanceof Conflict) out.database = true; else { console.error('health', e); out.reason = `${e.name}: ${e.message}`.slice(0, 200); } }
     out.ok = out.admin_password && out.device_token && out.database;
     return json(out, out.ok ? 200 : 503);
   }
