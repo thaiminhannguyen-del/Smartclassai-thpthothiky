@@ -190,7 +190,7 @@
     ['Cảm biến âm thanh (mạch 2, A1)', 'Đo ồn xanh/vàng/đỏ, tới mức đỏ thì còi nhắc trật tự', 'auto', s => { const n = noiseOf(s, cfg()); return n ? fmt(n.v) + (n.u === '%' ? '' : ' ') + n.u : null; }],
     ['MQ-2 khói/gas (mạch 2, A2)', 'Cảnh báo sớm khi có khói', 'auto', s => s?.smoke_pct != null ? fmt(s.smoke_pct) + '%' : null],
     ['Cảm biến lửa (mạch 2, D3)', 'Có lửa: còi kêu liên tục, cửa tự mở', 'auto', s => s?.flame != null ? (s.flame ? 'CÓ LỬA' : 'Không có lửa') : null],
-    ['Còi báo (mạch 2, D5)', 'Có lửa: kêu liên tục. Lớp ồn: 3 tiếng bíp nhắc trật tự', 'auto', s => s?.buzzer_on != null ? (s.buzzer_on ? 'Còi đang kêu' : 'Còi đang im') : null],
+    ['Còi báo (mạch 2, D5)', 'Có lửa: kêu liền một hơi. Lớp ồn: bíp liên tục đến khi trật tự hơn', 'auto', s => s?.buzzer_on != null ? (s.buzzer_on ? 'Còi đang kêu' : 'Còi đang im') : null],
     ['Pin năng lượng mặt trời', 'Cấp điện cho mô hình', 'design', () => null],
     ['AI phát hiện xô xát', 'Camera xử lý tại chỗ, giáo viên xác minh', 'design', () => null]
   ];

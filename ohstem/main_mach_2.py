@@ -3,7 +3,7 @@
 # Cam day (module OhStem, day Grove), theo chu in tren mach:
 #   cong A1-A0 = MQ-135 (khong khi)   cong A2-A1 = am thanh   cong D4-D3 = cam bien lua   cong D6-D5 = coi bao
 #   cong A3-A2 = de danh cho MQ-2 (khoi/gas), CHUA CO
-# Co lua: coi keu LIEN TUC den khi het lua, va mach 1 tu mo cua. On qua nguong: 3 tieng bip nhac trat tu.
+# Co lua: coi keu LIEN TUC den khi het lua, va mach 1 tu mo cua. Lop on: coi bip lien tuc den khi lop trat tu hon.
 # Coi tu keu tai cho, KHONG can Wi-Fi. Mo cua can hai mach cung mang Wi-Fi (khong can Internet). Day la mo hinh hoc tap, khong thay the he thong PCCC dat chuan.
 # Khong chia se file da dien mat khau. DEVICE_TOKEN dung CHUNG voi mach so 1.
 WIFI_SSID = 'NHAP_WIFI_SSID'
@@ -43,7 +43,8 @@ FLAME_ON_VALUE = 0       # Mach that 02/01/2027: KHONG co lua ma chan doc 1, nen
 BUZZER_HZ = 2500         # Coi OhStem can tin hieu PWM khoang 2,5 kHz moi keu. Coi chi can bat/tat: doi thanh 0.
 SMOKE_THRESHOLD = 40     # %; web gui nguong moi xuong
 NOISE_LIMIT = 40         # %; on trung binh 5 giay tu muc nay -> nhac trat tu (web gui nguong moi xuong)
-NOISE_AGAIN_MS = 30000   # nhac cach nhau it nhat 30 giay
+NOISE_BEEP_MS = 500      # lop on: keu 0,5 giay...
+NOISE_CYCLE_MS = 1500    # ...moi 1,5 giay, lap lai den khi lop trat tu hon. Khoang im de nghe lop (micro nghe ca tieng coi)
 MQ_WARMUP_MS = 60000     # MQ-2/MQ-135 can nong len; truoc do khong dung so do
 SAMPLE_MS = 100
 FLAME_SAMPLES = 3        # 3 lan doc lien tiep (0,3 giay) moi tin
@@ -67,13 +68,14 @@ if buzzer is not None and BUZZER_HZ:
 wifi = network.WLAN(network.STA_IF)
 
 state = {'air_pct': None, 'sound_pct': None, 'smoke_pct': None, 'flame': None,
-         'level': 0, 'flame_tick': None, 'smoke_tick': None, 'rise': False, 'rise_tick': None, 'noise_tick': None, 'noise_last': None, 'buzz_off': None,
+         'level': 0, 'flame_tick': None, 'smoke_tick': None, 'rise': False, 'rise_tick': None, 'noise_tick': None, 'sound_ok': False, 'buzz_off': None,
          'mute_until': None, 'mute_level': 0, 'test_until': None, 'buzzer_on': False, 'sync_now': False}
 boot_tick = time.ticks_ms()
 warm = False
 flame_count = 0
 flame_raw = None
 sound_peak = None
+sound_reads = 0
 sound_peaks = []
 pending_acks = []
 seen_commands = {}
@@ -141,20 +143,24 @@ def hears_buzzer():
 
 def sample_sound():
     # Tieng on thay doi rat nhanh: lay dinh cao nhat cua moi giay.
-    global sound_peak
+    global sound_peak, sound_reads
     if hears_buzzer(): return
     v = read_pct(sound_in)
+    state['sound_ok'] = v is not None
+    if v is not None: sound_reads += 1
     if v is not None and (sound_peak is None or v > sound_peak): sound_peak = v
 
 
 def close_sound_second():
     # Trung binh 5 dinh gan nhat = muc on (%), khong phai dB.
-    global sound_peak
+    global sound_peak, sound_reads
     if sound_peak is None:
-        if hears_buzzer(): return   # giu so cu trong luc coi keu
+        if state['sound_ok']: return   # coi dang keu nen chua nghe duoc lop: giu so cu
         sound_peaks[:] = []
         state['sound_pct'] = None
         return
+    if sound_reads < 10: return         # moi nghe duoc mot thoang giua hai tieng bip: nghe them da
+    sound_reads = 0
     sound_peaks.append(sound_peak)
     if len(sound_peaks) > 5: sound_peaks.pop(0)
     state['sound_pct'] = sum(sound_peaks) / len(sound_peaks)
@@ -162,19 +168,17 @@ def close_sound_second():
 
 
 def noise_step(tick):
-    # On lien tuc 5 giay -> 3 tieng bip ngan, roi cho it nhat 30 giay moi nhac lai. Tra ve True neu dang nhac.
-    if state['noise_tick'] is not None:
-        t = time.ticks_diff(tick, state['noise_tick'])
-        if t < 900:
-            write_buzzer(t % 300 < 120)
-            return True
+    # On 5 giay -> bip lien tuc den khi lop trat tu hon. Tra ve True neu dang nhac.
+    level = state['sound_pct']
+    if state['noise_tick'] is None:
+        if level is None or len(sound_peaks) < 5 or level < NOISE_LIMIT: return False
+        state['noise_tick'] = tick
+        sound_peaks[:] = []          # chi tinh tieng lop nghe duoc giua cac tieng bip
+    elif level is None or (len(sound_peaks) >= 3 and sum(sound_peaks[-3:]) / 3 < NOISE_LIMIT * 0.9):
+        # 3 lan nghe gan nhat thap hon nguong 10 % (hoac mat cam bien) -> thoi keu.
         state['noise_tick'] = None
-        write_buzzer(False)
-    if len(sound_peaks) < 5 or state['sound_pct'] is None or state['sound_pct'] < NOISE_LIMIT: return False
-    if state['noise_last'] is not None and time.ticks_diff(tick, state['noise_last']) < NOISE_AGAIN_MS: return False
-    state['noise_tick'] = state['noise_last'] = tick
-    sound_peaks[:] = []          # do lai tu dau sau khi nhac
-    write_buzzer(True)
+        return False
+    write_buzzer(time.ticks_diff(tick, state['noise_tick']) % NOISE_CYCLE_MS < NOISE_BEEP_MS)
     return True
 
 
@@ -212,8 +216,9 @@ def buzzer_step(tick):
     if is_muted(tick, level):
         state['noise_tick'] = None
         write_buzzer(False)
-    elif level >= 2: write_buzzer(tick % 600 < 450)   # khoi + nhiet do tang nhanh: keu don dap
-    elif level == 1: write_buzzer(tick % 3000 < 150)  # canh bao som: bip ngan moi 3 giay
+    elif level:
+        state['noise_tick'] = None                    # khoi/nhiet quan trong hon nhac trat tu
+        write_buzzer(tick % 600 < 450 if level >= 2 else tick % 3000 < 150)   # 2: keu don dap, 1: bip ngan moi 3 giay
     elif not noise_step(tick): write_buzzer(False)
 
 
@@ -499,7 +504,7 @@ def snapshot():
     if state['flame'] is not None: readings['flame'] = state['flame']
     tick = time.ticks_ms()
     return {'device_id': DEVICE_ID, 'readings': readings,
-            'controls': {'buzzer_wired': buzzer is not None, 'buzzer_on': buzzer is not None and state['level'] > 0 and (state['flame'] is True or not is_muted(tick, state['level']))},
+            'controls': {'buzzer_wired': buzzer is not None, 'buzzer_on': buzzer is not None and (state['level'] > 0 or state['noise_tick'] is not None) and (state['flame'] is True or not is_muted(tick, state['level']))},
             'acks': pending_acks[:16]}
 
 
@@ -601,7 +606,7 @@ async def task_sync():
             print('WiFi offline, coi van hoat dong tai cho')
             await asleep_ms(5000)
             continue
-        while state['noise_tick'] is not None: await asleep_ms(50)   # de 3 tieng bip keu tron
+        while state['noise_tick'] is not None and state['buzzer_on'] and not state['flame']: await asleep_ms(20)   # de tieng bip keu tron
         state['sync_now'] = False
         before_blocking()
         try:

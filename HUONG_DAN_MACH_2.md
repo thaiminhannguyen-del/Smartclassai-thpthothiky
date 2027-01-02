@@ -10,7 +10,7 @@ Không nối dây giữa hai mạch. Chúng gửi số liệu cho nhau mỗi gi�
 |---|---|---|---|
 | Có lửa | còi kêu liên tục đến khi hết lửa 3 giây | mở cửa (D13) ngay và giữ mở, màn hình hiện `!!! CO CHAY !!!` | báo CHÁY, nhắn Zalo nếu đã bật |
 | Hết lửa | còi im | chờ 30 giây không thấy lửa lại rồi đóng cửa | hết báo cháy |
-| Lớp ồn khoảng 5 giây | 3 tiếng bíp ngắn, nhắc lại sau ít nhất 30 giây | màn hình luân phiên hiện độ ồn | hiện mức ồn |
+| Lớp ồn khoảng 5 giây | còi bíp đều 0,5 giây, nghỉ 1 giây, lặp lại đến khi lớp trật tự hơn | màn hình luân phiên hiện độ ồn | hiện mức ồn |
 | Không khí kém | gửi số đo | màn hình luân phiên hiện không khí | dải báo "mở cửa sổ" và một dòng trong lịch sử cảnh báo |
 
 - Còi kêu tại mạch 2, không cần Wi-Fi. **Mở cửa thì cần cả hai mạch vào cùng một mạng Wi-Fi.**
@@ -62,7 +62,7 @@ Thử: cho mạch 2 thấy lửa, cửa phải mở và còi kêu. Sau đó rút
 | Mới bật, MQ đang nóng lên (60 giây) | im (cảm biến lửa vẫn hoạt động) | xanh dương |
 | Bình thường | im | xanh lá |
 | Có lửa | **kêu liên tục** đến khi hết lửa | đỏ |
-| Lớp ồn | 3 tiếng bíp ngắn liền nhau | xanh lá |
+| Lớp ồn | bíp đều mỗi 1,5 giây đến khi trật tự hơn (mạch nghe lớp trong khoảng nghỉ; thôi kêu khi độ ồn thấp hơn ngưỡng 10 %) | xanh lá |
 | Chỉ có khói, hoặc chỉ nhiệt độ tăng nhanh (từ mạch 1) | bíp ngắn mỗi 3 giây | vàng |
 | Khói và nhiệt độ tăng nhanh cùng lúc | kêu dồn dập | đỏ |
 

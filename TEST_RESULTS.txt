@@ -38,3 +38,5 @@ AI (14/12/2026): PASS 68 assertions tests/test_ai.mjs (SQLite). Browser test wit
 
 02/01/2027 - Sua theo mach that (coi khong keu, lua bao nham): coi PWM 2,5 kHz, co lua = muc 0: PASS 59 test_device_board2; 41 test_two_boards; 133 test_boards_web; 20 test_wifi; 10085 test_device; 28 test_device_v6. Ban sua nay chua nap lai len mach that.
 02/01/2027 - Sua 503: khoa Netlify Blobs chi song 15 phut, nay mo lai kho moi lan dung; PASS 51 test_netlify (co thu khoa het han va yeu cau chen nhau), 133 test_boards_web.
+
+02/01/2027 - Coi nhac trat tu: bip deu den khi lop trat tu hon, chi nghe lop giua cac tieng bip: PASS 65 test_device_board2; 74 test_v6. Mach that: NOT TESTED.
