@@ -1,7 +1,24 @@
 # Mạch YOLO UNO số 2 – mạch an toàn
 
-Mạch 1 đã hết chân nên thêm mạch 2 cho 4 cảm biến và còi. **Dây và chân của mạch 1 giữ nguyên.** Hai mạch không nối dây với nhau:
-mỗi mạch tự vào Wi-Fi và gửi số đo lên cùng một web. Còi kêu ngay tại mạch 2, không cần Wi-Fi.
+Mạch 1 đã hết chân nên thêm mạch 2 cho 4 cảm biến và còi. **Dây và chân của mạch 1 giữ nguyên**, nhưng chương trình của mạch 1 có thay đổi, nên **phải nạp lại cả hai mạch**.
+
+## Hai mạch nói chuyện với nhau thế nào
+
+Không nối dây giữa hai mạch. Chúng gửi số liệu cho nhau mỗi giây qua cùng mạng Wi-Fi (UDP, cổng 50505), **không cần Internet**. Riêng tin "có lửa" và "hết lửa" được gửi ngay.
+
+| Tình huống | Mạch 2 | Mạch 1 | Web |
+|---|---|---|---|
+| Có lửa | còi kêu liên tục đến khi hết lửa 3 giây | mở cửa (D13) ngay và giữ mở, màn hình hiện `!!! CO CHAY !!!` | báo CHÁY, nhắn Zalo nếu đã bật |
+| Hết lửa | còi im | chờ 30 giây không thấy lửa lại rồi đóng cửa | hết báo cháy |
+| Lớp ồn khoảng 5 giây | 3 tiếng bíp ngắn, nhắc lại sau ít nhất 30 giây | màn hình luân phiên hiện độ ồn | hiện mức ồn |
+| Không khí kém | gửi số đo | màn hình luân phiên hiện không khí | dải báo "mở cửa sổ" và một dòng trong lịch sử cảnh báo |
+
+- Còi kêu tại mạch 2, không cần Wi-Fi. **Mở cửa thì cần cả hai mạch vào cùng một mạng Wi-Fi.**
+- Một số Wi-Fi trường chặn máy này nói với máy kia (client isolation). Khi đó mạch 1 nhận tin lửa qua web, cần Internet và chậm hơn vài giây. Dùng bộ phát Wi-Fi riêng cho mô hình là chắc nhất.
+- Mỗi lần gửi web, mạch bị chặn một lúc. Nếu mạng chậm thì cửa có thể mở trễ vài giây. Hãy đo thời gian thật rồi mới ghi vào báo cáo.
+- Trong lúc có lửa, thẻ RFID, web hay nút tắt hệ thống đều không đóng được cửa. Mạch 2 mất liên lạc giữa chừng thì cửa vẫn mở.
+- Tin giữa hai mạch có chữ ký làm từ `DEVICE_TOKEN`, nên hai mạch phải dùng chung khóa này.
+- Cảm biến lửa báo nhầm thì cửa cũng mở. Đừng để nắng chiếu thẳng vào cảm biến.
 
 ![Sơ đồ cắm dây](ohstem/so_do_mach_2.svg)
 
@@ -38,7 +55,11 @@ npx.cmd wrangler deploy --config wrangler.jsonc --keep-vars
 Migration `0010_board2_safety.sql` chỉ thêm cột. Phải chạy trước khi deploy.
 
 Sau đó mở `ohstem/main_mach_2.py` trong OhStem App, điền `WIFI_SSID`, `WIFI_PASSWORD`, `DEVICE_TOKEN` (**giống mạch 1**), rồi nạp vào **mạch 2**.
-Giữ nguyên `DEVICE_ID = 'lhtm-yolo-uno-2'`. Mạch 1 không cần nạp lại.
+Giữ nguyên `DEVICE_ID = 'lhtm-yolo-uno-2'`.
+
+Làm tương tự với `ohstem/main.py` cho **mạch 1**: chép lại Wi-Fi, khóa và các cài đặt riêng ở đầu file cũ (ví dụ phần camera) rồi nạp. Không đổi dây.
+
+Thử: cho mạch 2 thấy lửa, cửa phải mở và còi kêu. Sau đó rút dây Internet của bộ phát (vẫn để Wi-Fi) và thử lại: cửa vẫn phải mở. Serial của mạch 2 in `Mach 1:` kèm số đo là đã liên lạc được, `None` là chưa.
 
 ## Còi và đèn
 
@@ -46,11 +67,13 @@ Giữ nguyên `DEVICE_ID = 'lhtm-yolo-uno-2'`. Mạch 1 không cần nạp lại
 |---|---|---|
 | Mới bật, MQ đang nóng lên (60 giây) | im (cảm biến lửa vẫn hoạt động) | xanh dương |
 | Bình thường | im | xanh lá |
-| 1 dấu hiệu: lửa, hoặc khói, hoặc nhiệt độ tăng nhanh (từ mạch 1) | bíp ngắn mỗi 3 giây | vàng |
-| 2 dấu hiệu trở lên | kêu dồn dập | đỏ |
-| Chưa có MQ-2: lửa kéo dài trên 5 giây | kêu dồn dập | đỏ |
+| Có lửa | **kêu liên tục** đến khi hết lửa | đỏ |
+| Lớp ồn | 3 tiếng bíp ngắn liền nhau | xanh lá |
+| Chỉ có khói, hoặc chỉ nhiệt độ tăng nhanh (từ mạch 1) | bíp ngắn mỗi 3 giây | vàng |
+| Khói và nhiệt độ tăng nhanh cùng lúc | kêu dồn dập | đỏ |
 
 Giáo viên đăng nhập, vào **Cảnh báo** để "Tắt còi 2 phút" hoặc "Thử còi 2 giây". Hết 2 phút mà vẫn còn nguy hiểm, hoặc tình hình nặng hơn, còi kêu lại.
+**Đang có lửa thì không tắt còi được từ web.** Giờ hoạt động nhóm có thể dùng "Tắt còi 2 phút", hoặc tăng ngưỡng đèn đỏ độ ồn trong **Cài đặt** (còi nhắc trật tự dùng chung ngưỡng này).
 
 ## Chỉnh ngưỡng bằng số đo thật
 
@@ -64,8 +87,8 @@ Ngưỡng có sẵn (khói 40 %, không khí 35 %, ồn 20/40 %) chỉ là đi�
 ## Nói đúng trong báo cáo
 
 - MQ-135 và cảm biến âm thanh cho **phần trăm**, không phải ppm CO₂ hay dB. Muốn ghi ppm hoặc dB phải có máy đo chuẩn để đối chiếu.
-- Ánh nắng mạnh có thể làm cảm biến lửa báo nhầm; cồn, nước hoa, keo xịt làm MQ-2 tăng. Vì vậy cần 2 dấu hiệu mới báo cháy.
+- Ánh nắng mạnh có thể làm cảm biến lửa báo nhầm; cồn, nước hoa, keo xịt làm MQ-2 tăng. Theo yêu cầu an toàn, chỉ cần thấy lửa là báo cháy và mở cửa, nên phải thử kỹ chỗ đặt cảm biến lửa.
 - Hiện **chưa có cảm biến khói**, nên đừng ghi là hệ thống phát hiện khói. Cháy âm ỉ chưa có ngọn lửa sẽ không được phát hiện.
 - Đây là mô hình học tập, không thay thế hệ thống PCCC đạt chuẩn.
 
-Kiểm thử: `python tests/test_device_board2.py` và `node --experimental-sqlite tests/test_board2.mjs` (phần cứng giả lập; **chưa chạy trên mạch thật**).
+Kiểm thử: `python tests/test_two_boards.py`, `python tests/test_device_board2.py` và `node --experimental-sqlite tests/test_board2.mjs` (phần cứng giả lập; **chưa chạy trên mạch thật**).

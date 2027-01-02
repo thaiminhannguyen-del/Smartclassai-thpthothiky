@@ -3,13 +3,15 @@
 # Cam day (module OhStem, day Grove), theo chu in tren mach:
 #   cong A1-A0 = MQ-135 (khong khi)   cong A2-A1 = am thanh   cong D4-D3 = cam bien lua   cong D6-D5 = coi bao
 #   cong A3-A2 = de danh cho MQ-2 (khoi/gas), CHUA CO
-# Coi tu keu tai cho, KHONG can Wi-Fi. Day la mo hinh hoc tap, khong thay the he thong PCCC dat chuan.
+# Co lua: coi keu LIEN TUC den khi het lua, va mach 1 tu mo cua. On qua nguong: 3 tieng bip nhac trat tu.
+# Coi tu keu tai cho, KHONG can Wi-Fi. Mo cua can hai mach cung mang Wi-Fi (khong can Internet). Day la mo hinh hoc tap, khong thay the he thong PCCC dat chuan.
 # Khong chia se file da dien mat khau. DEVICE_TOKEN dung CHUNG voi mach so 1.
 WIFI_SSID = 'NHAP_WIFI_SSID'
 WIFI_PASSWORD = 'NHAP_WIFI_PASSWORD'
 WORKER_URL = 'https://lophocthongminh.tranthanhliem-cmpp.workers.dev'
 DEVICE_TOKEN = 'NHAP_DEVICE_TOKEN'
 DEVICE_ID = 'lhtm-yolo-uno-2'
+PEER_ID = 'lhtm-yolo-uno'  # mach 1 (ohstem/main.py), dung CHUNG Wi-Fi va DEVICE_TOKEN
 HTTP_TIMEOUT = 4
 
 from pins import *
@@ -20,6 +22,12 @@ import socket
 import ssl
 import time
 import json
+import os
+import hashlib
+try:
+    import binascii
+except ImportError:
+    import ubinascii as binascii
 
 # CHUA LAP cam bien nao thi doi chan do thanh None (vd AIR_PIN = None).
 # Chan de trong ma van bat se doc ra so rac va co the bao dong gia.
@@ -32,15 +40,17 @@ BUZZER_PIN = D5_PIN
 FLAME_ON_VALUE = 1       # Module lua OhStem: co lua = 1. Loai khac thuong nguoc lai: doi thanh 0.
 BUZZER_PWM = False       # Neu coi chi "tach" mot tieng ma khong keu: doi thanh True.
 SMOKE_THRESHOLD = 40     # %; web gui nguong moi xuong
+NOISE_LIMIT = 40         # %; on trung binh 5 giay tu muc nay -> nhac trat tu (web gui nguong moi xuong)
+NOISE_AGAIN_MS = 30000   # nhac cach nhau it nhat 30 giay
 MQ_WARMUP_MS = 60000     # MQ-2/MQ-135 can nong len; truoc do khong dung so do
 SAMPLE_MS = 100
 FLAME_SAMPLES = 3        # 3 lan doc lien tiep (0,3 giay) moi tin
-FLAME_LONG_MS = 5000     # chi dung khi CHUA co MQ-2: lua keo dai 5 giay = chay
-HOLD_MS = 10000          # giu moi dau hieu them 10 giay de coi va web khong nhap nhay
-MUTE_MS = 120000         # tat coi tu web: 2 phut, sau do neu van con nguy hiem thi keu lai
+FLAME_HOLD_MS = 3000     # lua chap chon: het lua 3 giay thi coi moi im
+SMOKE_HOLD_MS = 10000
+MUTE_MS = 120000         # tat coi tu web 2 phut (khoi, nhac trat tu). KHONG tat duoc khi dang co lua
 TEST_MS = 2000
 SYNC_MS = 3500
-SERVER_FRESH_MS = 15000  # muc bao tu web chi co gia tri trong 15 giay
+SERVER_FRESH_MS = 15000  # dau hieu nhiet do tang nhanh tu web chi co gia tri trong 15 giay
 
 air_in = Pins(AIR_PIN) if AIR_PIN is not None else None
 sound_in = Pins(SOUND_PIN) if SOUND_PIN is not None else None
@@ -50,12 +60,11 @@ buzzer = Pins(BUZZER_PIN) if BUZZER_PIN is not None else None
 wifi = network.WLAN(network.STA_IF)
 
 state = {'air_pct': None, 'sound_pct': None, 'smoke_pct': None, 'flame': None,
-         'level': 0, 'flame_tick': None, 'smoke_tick': None, 'long_tick': None, 'flame_since': None, 'server_level': 0, 'server_tick': None,
+         'level': 0, 'flame_tick': None, 'smoke_tick': None, 'rise': False, 'rise_tick': None, 'noise_tick': None, 'noise_last': None, 'buzz_off': None,
          'mute_until': None, 'mute_level': 0, 'test_until': None, 'buzzer_on': False, 'sync_now': False}
 boot_tick = time.ticks_ms()
 warm = False
 flame_count = 0
-flame_miss = 0
 sound_peak = None
 sound_peaks = []
 pending_acks = []
@@ -70,6 +79,7 @@ def write_buzzer(on):
     if BUZZER_PWM: buzzer.write_analog(512 if on else 0)
     else: buzzer.write_digital(1 if on else 0)
     state['buzzer_on'] = on
+    if not on: state['buzz_off'] = time.ticks_ms()
 
 
 def read_pct(pin):
@@ -88,14 +98,14 @@ def smooth(old, new):
     return new if old is None else old * 0.9 + new * 0.1
 
 
-def recent(key, tick):
-    if state[key] is not None and time.ticks_diff(tick, state[key]) >= HOLD_MS: state[key] = None
+def recent(key, tick, hold):
+    if state[key] is not None and time.ticks_diff(tick, state[key]) >= hold: state[key] = None
     return state[key] is not None
 
 
 def sample(tick):
     # Goi moi 100 ms.
-    global warm, flame_count, flame_miss
+    global warm, flame_count
     if not warm and time.ticks_diff(tick, boot_tick) >= MQ_WARMUP_MS: warm = True
     if warm:
         state['smoke_pct'] = smooth(state['smoke_pct'], read_pct(smoke_in))
@@ -103,16 +113,8 @@ def sample(tick):
     if flame_in is not None:
         try:
             flame_count = min(FLAME_SAMPLES, flame_count + 1) if flame_in.read_digital() == FLAME_ON_VALUE else 0
-            if flame_count >= FLAME_SAMPLES:
-                flame_miss = 0
-                state['flame_tick'] = tick
-                if state['flame_since'] is None: state['flame_since'] = tick
-                if smoke_in is None and time.ticks_diff(tick, state['flame_since']) >= FLAME_LONG_MS: state['long_tick'] = tick
-            else:
-                # Ngon lua chap chon: chi tinh lai tu dau khi 10 lan doc lien (1 giay) khong thay lua
-                flame_miss += 1
-                if flame_miss >= 10: state['flame_since'] = None
-            state['flame'] = recent('flame_tick', tick)
+            if flame_count >= FLAME_SAMPLES: state['flame_tick'] = tick
+            state['flame'] = recent('flame_tick', tick, FLAME_HOLD_MS)
         except Exception as exc:
             flame_count = 0
             state['flame'] = None
@@ -120,9 +122,15 @@ def sample(tick):
     update_level(tick)
 
 
+def hears_buzzer():
+    # Micro nghe ca tieng coi cua chinh mach nay: bo qua luc coi keu va 0,5 giay sau do.
+    return state['buzzer_on'] or (state['buzz_off'] is not None and time.ticks_diff(time.ticks_ms(), state['buzz_off']) < 500)
+
+
 def sample_sound():
     # Tieng on thay doi rat nhanh: lay dinh cao nhat cua moi giay.
     global sound_peak
+    if hears_buzzer(): return
     v = read_pct(sound_in)
     if v is not None and (sound_peak is None or v > sound_peak): sound_peak = v
 
@@ -131,6 +139,7 @@ def close_sound_second():
     # Trung binh 5 dinh gan nhat = muc on (%), khong phai dB.
     global sound_peak
     if sound_peak is None:
+        if hears_buzzer(): return   # giu so cu trong luc coi keu
         sound_peaks[:] = []
         state['sound_pct'] = None
         return
@@ -140,21 +149,32 @@ def close_sound_second():
     sound_peak = None
 
 
+def noise_step(tick):
+    # On lien tuc 5 giay -> 3 tieng bip ngan, roi cho it nhat 30 giay moi nhac lai. Tra ve True neu dang nhac.
+    if state['noise_tick'] is not None:
+        t = time.ticks_diff(tick, state['noise_tick'])
+        if t < 900:
+            write_buzzer(t % 300 < 120)
+            return True
+        state['noise_tick'] = None
+        write_buzzer(False)
+    if len(sound_peaks) < 5 or state['sound_pct'] is None or state['sound_pct'] < NOISE_LIMIT: return False
+    if state['noise_last'] is not None and time.ticks_diff(tick, state['noise_last']) < NOISE_AGAIN_MS: return False
+    state['noise_tick'] = state['noise_last'] = tick
+    sound_peaks[:] = []          # do lai tu dau sau khi nhac
+    write_buzzer(True)
+    return True
+
+
 def update_level(tick):
-    # 1 dau hieu = canh bao som, 2 dau hieu = chay. Giong quy tac tren web.
-    # Co MQ-2: lua + khoi. Chua co MQ-2: lua + lua keo dai tren 5 giay.
+    # 2 = CHAY: co lua, hoac khoi + nhiet do tang nhanh. 1 = canh bao som. Giong quy tac tren web.
     smoke = state['smoke_pct']
     if smoke is not None and smoke >= SMOKE_THRESHOLD: state['smoke_tick'] = tick
-    level = (1 if state['flame'] else 0) + (1 if recent('smoke_tick', tick) or recent('long_tick', tick) else 0)
-    if level > state['level']: state['sync_now'] = True   # bao len web ngay, khong doi 3,5 giay
+    rise = state['rise'] and time.ticks_diff(tick, state['rise_tick']) < SERVER_FRESH_MS
+    signs = (1 if recent('smoke_tick', tick, SMOKE_HOLD_MS) else 0) + (1 if rise else 0)
+    level = 2 if state['flame'] else signs
+    if level != state['level']: state['sync_now'] = True   # bao len web ngay, khong doi 3,5 giay
     state['level'] = level
-
-
-def alarm_level(tick):
-    # Gop muc tai cho voi muc cua web (web biet them "nhiet do tang nhanh" tu mach so 1).
-    st = state['server_tick']
-    server = state['server_level'] if st is not None and time.ticks_diff(tick, st) < SERVER_FRESH_MS else 0
-    return max(state['level'], server)
 
 
 def is_muted(tick, level):
@@ -167,23 +187,31 @@ def is_muted(tick, level):
 
 
 def buzzer_step(tick):
+    level = state['level']
+    if state['flame']:                                # co lua: keu lien tuc den khi het
+        state['test_until'] = state['noise_tick'] = state['mute_until'] = None
+        write_buzzer(True)
+        return
     if state['test_until'] is not None:
         if time.ticks_diff(tick, state['test_until']) < 0:
             write_buzzer(True)
             return
         state['test_until'] = None
-    level = alarm_level(tick)
-    if level == 0 or is_muted(tick, level): write_buzzer(False)
-    elif level >= 2: write_buzzer(tick % 600 < 450)   # chay: keu don dap
-    else: write_buzzer(tick % 3000 < 150)             # canh bao som: bip ngan moi 3 giay
+    if is_muted(tick, level):
+        state['noise_tick'] = None
+        write_buzzer(False)
+    elif level >= 2: write_buzzer(tick % 600 < 450)   # khoi + nhiet do tang nhanh: keu don dap
+    elif level == 1: write_buzzer(tick % 3000 < 150)  # canh bao som: bip ngan moi 3 giay
+    elif not noise_step(tick): write_buzzer(False)
 
 
 def apply_command(cmd):
     if cmd.get('target') != 'buzzer' or buzzer is None: return 'rejected'
     tick = time.ticks_ms()
+    if state['flame']: return 'rejected'
     if cmd.get('value') == 'mute':
         state['mute_until'] = time.ticks_add(tick, MUTE_MS)
-        state['mute_level'] = alarm_level(tick)
+        state['mute_level'] = state['level']
         state['test_until'] = None
         write_buzzer(False)
     elif cmd.get('value') == 'test':
@@ -308,6 +336,101 @@ async def join_wifi():
     return wifi_connected()
 
 
+# ===== HAI MACH NOI CHUYEN TRUC TIEP (phan nay GIONG HET nhau o main.py va main_mach_2.py) =====
+# Gui qua cung mang Wi-Fi, khong can Internet. Moi goi co chu ky lam tu DEVICE_TOKEN va ma dung trong 10-20 giay,
+# nen thiet bi khac trong mang khong gia duoc lenh mo cua. Wi-Fi chan mach-voi-mach thi dung so lieu tu web (cham hon).
+LINK_PORT = 50505
+LINK_FRESH_MS = 6000     # so lieu nhan truc tiep con dung trong 6 giay
+PEER_WEB_FRESH_MS = 15000
+LINK_EVERY_MS = 1000
+link = {'sock': None, 'nonce': '', 'old': '', 'nonce_tick': None, 'echo': '', 'ip': None,
+        'data': None, 'tick': None, 'web': None, 'web_tick': None, 'sent': None}
+
+
+def link_mac(text):
+    d = hashlib.sha256((DEVICE_TOKEN + text + DEVICE_TOKEN).encode('utf-8')).digest()
+    return binascii.hexlify(d).decode('ascii')[:32]
+
+
+def link_pack(data, tick):
+    if link['nonce_tick'] is None or time.ticks_diff(tick, link['nonce_tick']) >= 10000:
+        link['old'] = link['nonce']
+        link['nonce'] = binascii.hexlify(os.urandom(8)).decode('ascii')
+        link['nonce_tick'] = tick
+    text = json.dumps({'from': DEVICE_ID, 'nonce': link['nonce'], 'echo': link['echo'], 'data': data})
+    return (link_mac(text) + text).encode('utf-8')
+
+
+def link_accept(packet, ip, tick):
+    try:
+        raw = packet.decode('utf-8')
+        if len(raw) > 700 or link_mac(raw[32:]) != raw[:32]: return False
+        msg = json.loads(raw[32:])
+        if msg['from'] != PEER_ID or not isinstance(msg['data'], dict): return False
+        link['echo'] = str(msg['nonce'])[:16]
+        link['ip'] = ip
+        # Goi cu bi phat lai khong mang ma moi nhat cua mach nay -> bo qua.
+        if not msg['echo'] or msg['echo'] not in (link['nonce'], link['old']): return False
+    except Exception:
+        return False
+    link['data'] = msg['data']
+    link['tick'] = tick
+    return True
+
+
+def link_close():
+    try: link['sock'].close()
+    except Exception: pass
+    link['sock'] = None
+    link['ip'] = None
+
+
+def link_read(tick):
+    if link['sock'] is None: return
+    for _ in range(20):
+        try: packet, addr = link['sock'].recvfrom(800)
+        except OSError as exc:
+            if not exc.args or exc.args[0] not in (11, 110, 116): link_close()
+            return
+        link_accept(packet, addr[0], tick)
+
+
+def link_send(data, tick):
+    if not wifi_connected():
+        if link['sock'] is not None: link_close()
+        return
+    try:
+        if link['sock'] is None:
+            s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+            link['sock'] = s
+            try: s.setsockopt(getattr(socket, 'SOL_SOCKET', 0xfff), getattr(socket, 'SO_BROADCAST', 0x20), 1)
+            except Exception: pass
+            s.bind(('0.0.0.0', LINK_PORT))
+            s.setblocking(False)
+        ip, mask = wifi.ifconfig()[:2]
+        everyone = '.'.join(str(int(a) | (255 - int(b))) for a, b in zip(ip.split('.'), mask.split('.')))
+        packet = link_pack(data, tick)
+        link['sent'] = tick
+        link['sock'].sendto(packet, (everyone, LINK_PORT))
+        if link['ip']: link['sock'].sendto(packet, (link['ip'], LINK_PORT))
+    except Exception as exc:
+        print('Link:', exc)
+        link_close()
+
+
+def link_from_web(result, tick):
+    link['web'] = result.get('peer') if isinstance(result.get('peer'), dict) else None
+    link['web_tick'] = tick
+
+
+def peer_data(tick):
+    # Uu tien so lieu truc tiep; mat thi dung so lieu web gui ve; ca hai deu cu -> None (khong biet).
+    if link['tick'] is not None and time.ticks_diff(tick, link['tick']) < LINK_FRESH_MS: return link['data']
+    if link['web'] is not None and time.ticks_diff(tick, link['web_tick']) < PEER_WEB_FRESH_MS: return link['web']
+    return None
+# ===== HET PHAN CHUNG =====
+
+
 def valid_command_id(x): return isinstance(x,str) and len(x)==36 and all(c in '0123456789abcdef-' for c in x)
 
 
@@ -320,22 +443,23 @@ def snapshot():
         if state[k] is not None: readings[k] = round(state[k], 1)
     if state['flame'] is not None: readings['flame'] = state['flame']
     tick = time.ticks_ms()
-    if recent('long_tick', tick): readings['flame_long'] = True
-    level = alarm_level(tick)
     return {'device_id': DEVICE_ID, 'readings': readings,
-            'controls': {'buzzer_wired': buzzer is not None, 'buzzer_on': buzzer is not None and level > 0 and not is_muted(tick, level)},
+            'controls': {'buzzer_wired': buzzer is not None, 'buzzer_on': buzzer is not None and state['level'] > 0 and (state['flame'] is True or not is_muted(tick, state['level']))},
             'acks': pending_acks[:16]}
 
 
 def handle_sync_result(data, result):
-    global SMOKE_THRESHOLD
+    global SMOKE_THRESHOLD, NOISE_LIMIT
     if not isinstance(result, dict) or result.get('ok') is not True: raise OSError('Worker did not accept sync')
-    lvl = result.get('alarm_level')
-    state['server_level'] = lvl if lvl in (1, 2) else 0
-    state['server_tick'] = time.ticks_ms()
+    tick = time.ticks_ms()
+    link_from_web(result, tick)
+    state['rise'] = result.get('temp_rise') is True   # nhiet do tang nhanh, web tinh tu mach 1
+    state['rise_tick'] = tick
     cfg = result.get('config')
     s = cfg.get('smoke_threshold') if isinstance(cfg, dict) else None
     if isinstance(s, (int, float)) and not isinstance(s, bool) and 1 <= s <= 100: SMOKE_THRESHOLD = s
+    n = cfg.get('sound_red') if isinstance(cfg, dict) else None
+    if isinstance(n, (int, float)) and not isinstance(n, bool) and 1 <= n <= 100: NOISE_LIMIT = n
     sent = [x['id'] for x in data['acks']]
     pending_acks[:] = [x for x in pending_acks if x['id'] not in sent]
     commands = result.get('commands')
@@ -354,11 +478,30 @@ def handle_sync_result(data, result):
             pending_acks.append({'id': cid, 'result': seen_commands[cid]})
 
 
+def link_data():
+    return {'flame': state['flame'], 'level': state['level'], 'smoke_pct': state['smoke_pct'], 'air_pct': state['air_pct'], 'sound_pct': state['sound_pct']}
+
+
 def before_blocking():
-    # HTTPS chan chuong trinh toi vai giay. Dang chay thi de coi keu lien tuc, khong thi tat de khong ket tieng bip.
+    # HTTPS chan chuong trinh toi vai giay: bao mach 1 truoc, roi de coi o trang thai dung.
+    # Dang chay thi keu lien tuc, khong thi tat de khong ket tieng bip.
     tick = time.ticks_ms()
-    level = alarm_level(tick)
-    write_buzzer(level >= 2 and not is_muted(tick, level))
+    link_send(link_data(), tick)
+    write_buzzer(state['flame'] is True or (state['level'] >= 2 and not is_muted(tick, state['level'])))
+
+
+async def task_link():
+    told = None
+    while not shutdown:
+        tick = time.ticks_ms()
+        try:
+            link_read(tick)
+            # Lua vua co / vua het: bao mach 1 ngay; binh thuong moi giay mot lan.
+            if told != state['flame'] or link['sent'] is None or time.ticks_diff(tick, link['sent']) >= LINK_EVERY_MS:
+                told = state['flame']
+                link_send(link_data(), tick)
+        except Exception as exc: print('Link:', exc)
+        await asleep_ms(50)
 
 
 async def task_sample():
@@ -384,7 +527,7 @@ async def task_led():
     # Den RGB tren mach: xanh duong = dang lam nong, xanh la = binh thuong, vang = canh bao som, do = chay.
     while not shutdown:
         try:
-            level = alarm_level(time.ticks_ms())
+            level = state['level']
             neopix.show(0, hex_to_rgb('#ff0000' if level >= 2 else '#ffaa00' if level else '#00ff00' if warm else '#0000ff'))
         except Exception as exc: print('RGB:', exc)
         await asleep_ms(500)
@@ -393,7 +536,7 @@ async def task_led():
 async def task_print():
     # In so do ra Serial moi 5 giay de kiem tra day va chon nguong.
     while not shutdown:
-        print('Khoi:', state['smoke_pct'], 'KK:', state['air_pct'], 'On:', state['sound_pct'], 'Lua:', state['flame'], 'Muc:', alarm_level(time.ticks_ms()))
+        print('Khoi:', state['smoke_pct'], 'KK:', state['air_pct'], 'On:', state['sound_pct'], 'Lua:', state['flame'], 'Muc:', state['level'], 'Mach 1:', peer_data(time.ticks_ms()))
         await asleep_ms(5000)
 
 
@@ -403,6 +546,7 @@ async def task_sync():
             print('WiFi offline, coi van hoat dong tai cho')
             await asleep_ms(5000)
             continue
+        while state['noise_tick'] is not None: await asleep_ms(50)   # de 3 tieng bip keu tron
         state['sync_now'] = False
         before_blocking()
         try:
@@ -433,6 +577,7 @@ async def main():
     create_task(task_led())
     create_task(task_print())
     if 'NHAP_' not in WIFI_SSID and 'NHAP_' not in DEVICE_TOKEN and WORKER_URL.startswith('https://'):
+        create_task(task_link())
         create_task(task_sync())
     else:
         print('HTTPS disabled: check WiFi / WORKER_URL / DEVICE_TOKEN')

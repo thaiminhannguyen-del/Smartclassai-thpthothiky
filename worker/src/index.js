@@ -53,10 +53,9 @@ function fireLevel(r, cfg) {
   const reasons = [];
   if (r.smoke_pct != null && r.smoke_pct >= cfg.smoke_threshold) reasons.push('Khói/gas vượt ngưỡng');
   if (r.flame === 1) reasons.push('Cảm biến lửa phát hiện lửa');
-  if (r.flame_long === 1) reasons.push('Lửa kéo dài trên 5 giây'); // mạch 2 chỉ gửi khi chưa lắp MQ-2
   if (r.temp_rise != null && r.temp_rise >= cfg.temp_rise) reasons.push('Nhiệt độ tăng nhanh');
-  // Chống báo động giả: 2 dấu hiệu mới là cháy, 1 dấu hiệu là cảnh báo sớm.
-  return { level: reasons.length >= 2 ? 2 : reasons.length, reasons };
+  // Có lửa là CHÁY ngay (còi kêu, mở cửa). Khói hoặc nhiệt tăng nhanh: riêng lẻ là cảnh báo sớm, cùng lúc là cháy.
+  return { level: r.flame === 1 ? 2 : Math.min(2, reasons.length), reasons };
 }
 async function logAction(env, action, commandId = null, result = null, actor = env.ACTOR || ADMIN_NAME) {
   await env.DB.prepare('INSERT INTO action_log(ts,actor,action,command_id,result) VALUES(?,?,?,?,?)').bind(now(), actor, String(action).slice(0,200), commandId, result).run();
@@ -159,6 +158,7 @@ function publicTelemetry(t, s = null) {
     alarm_level: alarm?.alarm_level || 0,
     alarm_reasons: alarm?.alarm_level ? String(alarm.alarm_reasons || '') : '',
     safety_seen: !!s, safety_online: online2, // mạch số 2
+    air_bad: online2 && !!s.air_bad,
     buzzer_on: online2 && s.buzzer_wired ? !!s.buzzer_on : null,
     // V6: máy lạnh (null = firmware chưa hỗ trợ / ngoại tuyến)
     ac_mode: online ? t.ac_mode ?? null : null,
@@ -547,7 +547,7 @@ async function safetyAck(request,env){
 async function updateSafety(env, cfg, t, prevLevel) {
   const main = await readTelemetry(env), second = await readTelemetry(env, SAFETY_ID);
   const x = safetyReadings(main, second, t), m = isFresh(main, t) ? main : null;
-  const fireNow = fireLevel({smoke_pct: x.smoke_pct, flame: x.flame, flame_long: isFresh(second, t) ? second.flame_long : null, temp_rise: m?.temp_rise ?? null}, cfg);
+  const fireNow = fireLevel({smoke_pct: x.smoke_pct, flame: x.flame, temp_rise: m?.temp_rise ?? null}, cfg);
   await env.DB.prepare('UPDATE telemetry SET alarm_level=?,alarm_reasons=? WHERE device_id IN (?,?)').bind(fireNow.level, fireNow.reasons.join(', '), DEVICE_ID, SAFETY_ID).run();
   // Lịch sử: mỗi phút một dòng, giữ 35 ngày
   const lastReading = await env.DB.prepare('SELECT MAX(ts) AS ts FROM readings').first();
@@ -559,13 +559,22 @@ async function updateSafety(env, cfg, t, prevLevel) {
     await env.DB.prepare('INSERT INTO alarms(ts,level,reasons) VALUES(?,?,?)').bind(t, fireNow.level, fireNow.reasons.join(', ')).run();
     await notify(env, 'staff', `${fireNow.level === 2 ? '🔥 BÁO CHÁY' : '⚠ Cảnh báo sớm nguy cơ cháy'} trong lớp: ${fireNow.reasons.join(', ')}. Kiểm tra và đưa học sinh ra ngoài nếu cần.`, {key: 'fire' + fireNow.level, windowMs: 5 * 60e3, now: t});
   }
-  return fireNow.level;
+  // Không khí kém: báo lên web một lần mỗi đợt, hết báo khi xuống dưới ngưỡng 5 %
+  const bad = x.air_pct != null && x.air_pct >= cfg.air_warn - (second?.air_bad ? 5 : 0);
+  if (second && bad !== !!second.air_bad) {
+    await env.DB.prepare('UPDATE telemetry SET air_bad=? WHERE device_id=?').bind(bool(bad), SAFETY_ID).run();
+    if (bad) await env.DB.prepare('INSERT INTO alarms(ts,level,reasons) VALUES(?,0,?)').bind(t, `Không khí kém (${Math.round(x.air_pct)}%), nên mở cửa sổ`).run();
+  }
+  // Số liệu gửi cho mạch kia khi hai mạch không nói chuyện trực tiếp được; null = không biết
+  return {level: fireNow.level, rise: m?.temp_rise != null && m.temp_rise >= cfg.temp_rise,
+    main: m && {temperature: m.temperature, humidity: m.humidity, light_pct: m.light_pct, door_open: !!m.door_open},
+    second: isFresh(second, t) ? {flame: second.flame == null ? null : !!second.flame, smoke_pct: second.smoke_pct, air_pct: second.air_pct, sound_pct: second.sound_pct} : null};
 }
 async function applyAcks(env, payload, deviceId, t) {
   const acks = (Array.isArray(payload.acks) ? payload.acks.slice(0,16) : []).filter(a => a && typeof a.id === 'string' && /^[a-f0-9-]{36}$/.test(a.id) && ['ok','failed','rejected'].includes(a.result));
   for (const ack of acks) {
     await env.DB.prepare('UPDATE commands SET ack_at=?,result=? WHERE id=? AND device_id=? AND ack_at IS NULL').bind(t, ack.result, ack.id, deviceId).run();
-    await env.DB.prepare('UPDATE action_log SET result=? WHERE command_id=? AND result IS NULL').bind(ack.result === 'ok' ? 'Thiết bị đã xác nhận' : ack.result === 'rejected' ? 'Thiết bị từ chối (hệ thống đang tắt?)' : 'Thiết bị báo lỗi', ack.id).run();
+    await env.DB.prepare('UPDATE action_log SET result=? WHERE command_id=? AND result IS NULL').bind(ack.result === 'ok' ? 'Thiết bị đã xác nhận' : ack.result === 'rejected' ? deviceId === SAFETY_ID ? 'Mạch an toàn từ chối (đang có lửa)' : 'Thiết bị từ chối (hệ thống đang tắt hoặc đang có lửa)' : 'Thiết bị báo lỗi', ack.id).run();
   }
   return acks.map(a => a.id);
 }
@@ -580,13 +589,13 @@ async function syncSafetyBoard(payload, env) {
   const r = payload.readings, control = payload.controls || {}, t = now();
   if (!r || typeof r !== 'object' || Array.isArray(r)) return error(400, 'Thiếu dữ liệu cảm biến');
   const cfg = await readSettings(env), before = await alarmBefore(env);
-  await env.DB.prepare(`INSERT INTO telemetry(device_id,received_at,wifi_rssi,smoke_pct,flame,air_pct,sound_pct,buzzer_wired,buzzer_on,flame_long) VALUES(?,?,?,?,?,?,?,?,?,?)
+  await env.DB.prepare(`INSERT INTO telemetry(device_id,received_at,wifi_rssi,smoke_pct,flame,air_pct,sound_pct,buzzer_wired,buzzer_on) VALUES(?,?,?,?,?,?,?,?,?)
     ON CONFLICT(device_id) DO UPDATE SET received_at=excluded.received_at,wifi_rssi=excluded.wifi_rssi,smoke_pct=excluded.smoke_pct,flame=excluded.flame,
-    air_pct=excluded.air_pct,sound_pct=excluded.sound_pct,buzzer_wired=excluded.buzzer_wired,buzzer_on=excluded.buzzer_on,flame_long=excluded.flame_long`).bind(
-    SAFETY_ID, t, num(r.wifi_rssi, -120, 0), num(r.smoke_pct, 0, 100), typeof r.flame === 'boolean' ? bool(r.flame) : null, num(r.air_pct, 0, 100), num(r.sound_pct, 0, 100), bool(control.buzzer_wired === true), bool(control.buzzer_on === true), bool(r.flame === true && r.flame_long === true)).run();
-  const level = await updateSafety(env, cfg, t, before);
+    air_pct=excluded.air_pct,sound_pct=excluded.sound_pct,buzzer_wired=excluded.buzzer_wired,buzzer_on=excluded.buzzer_on`).bind(
+    SAFETY_ID, t, num(r.wifi_rssi, -120, 0), num(r.smoke_pct, 0, 100), typeof r.flame === 'boolean' ? bool(r.flame) : null, num(r.air_pct, 0, 100), num(r.sound_pct, 0, 100), bool(control.buzzer_wired === true), bool(control.buzzer_on === true)).run();
+  const safety = await updateSafety(env, cfg, t, before);
   const acked = await applyAcks(env, payload, SAFETY_ID, t);
-  return respond({ok: true, accepted_acks: acked, commands: await pendingCommands(env, SAFETY_ID), config: {smoke_threshold: cfg.smoke_threshold}, alarm_level: level});
+  return respond({ok: true, accepted_acks: acked, commands: await pendingCommands(env, SAFETY_ID), config: {smoke_threshold: cfg.smoke_threshold, sound_red: cfg.sound_red}, alarm_level: safety.level, temp_rise: safety.rise, peer: safety.main});
 }
 
 export async function syncPayload(payload, env) {
@@ -634,7 +643,7 @@ export async function syncPayload(payload, env) {
     if (prev.fan_pct > 0) await add('fan', dt * prev.fan_pct / 100);
     if (prev.ac_on && prev.ac_wired) await add('ac', dt);
   }
-  const level = await updateSafety(env, cfg, t, before);
+  const safety = await updateSafety(env, cfg, t, before);
   const acked = await applyAcks(env, payload, DEVICE_ID, t);
   await env.DB.prepare('UPDATE telemetry SET attendance_session_id=?,camera_receiving=? WHERE device_id=?').bind(validSession(payload.attendance_session_id)?payload.attendance_session_id:null,bool(payload.camera_receiving===true),DEVICE_ID).run();
   const events=Array.isArray(payload.scans)?payload.scans.slice(0,16):[];
@@ -673,7 +682,7 @@ export async function syncPayload(payload, env) {
     try{await recordSafetyAlert(env,a.event_id,label,conf,dur,'camera');acceptedAlerts.push(a.event_id);}catch(e){console.error('safety alert',e);}
   }
   const active=await openSession(env);
-  return respond({ok:true,accepted_scan_ids:acceptedIds,accepted_alert_ids:acceptedAlerts,accepted_acks:acked,attendance_session:active?.id||null,commands:await pendingCommands(env,DEVICE_ID),config:{light_threshold:cfg.light_threshold,fan_temp_threshold:cfg.fan_temp_threshold,ac_temp_threshold:cfg.ac_temp_threshold},alarm_level:level});
+  return respond({ok:true,accepted_scan_ids:acceptedIds,accepted_alert_ids:acceptedAlerts,accepted_acks:acked,attendance_session:active?.id||null,commands:await pendingCommands(env,DEVICE_ID),config:{light_threshold:cfg.light_threshold,fan_temp_threshold:cfg.fan_temp_threshold,ac_temp_threshold:cfg.ac_temp_threshold},alarm_level:safety.level,peer:safety.second});
 }
 
 export default {

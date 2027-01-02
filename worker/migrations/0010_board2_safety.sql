@@ -5,5 +5,5 @@ ALTER TABLE telemetry ADD COLUMN buzzer_wired INTEGER;
 ALTER TABLE telemetry ADD COLUMN buzzer_on INTEGER;
 ALTER TABLE readings ADD COLUMN air_pct REAL;
 ALTER TABLE readings ADD COLUMN sound_pct REAL;
--- Chua co MQ-2: mach 2 bao lua keo dai tren 5 giay
-ALTER TABLE telemetry ADD COLUMN flame_long INTEGER;
+-- 1 = dang bao khong khi kem (giu trang thai de khong bao lap lai)
+ALTER TABLE telemetry ADD COLUMN air_bad INTEGER NOT NULL DEFAULT 0;

@@ -8,6 +8,7 @@ WIFI_PASSWORD = 'NHAP_WIFI_PASSWORD'
 WORKER_URL = 'https://lophocthongminh.tranthanhliem-cmpp.workers.dev'
 DEVICE_TOKEN = 'NHAP_DEVICE_TOKEN'
 DEVICE_ID = 'lhtm-yolo-uno'
+PEER_ID = 'lhtm-yolo-uno-2'  # mach an toan (ohstem/main_mach_2.py), dung CHUNG Wi-Fi va DEVICE_TOKEN
 HTTP_TIMEOUT = 4
 # uart = ONLY if camera is already connected to D5/D6. off = safe default.
 # app = ONLY if already using the OhStem App USB/BT recognition stream.
@@ -31,6 +32,7 @@ import ssl
 import time
 import json
 import os
+import hashlib
 import gc
 try:
     import ntptime
@@ -53,6 +55,7 @@ AC_HYSTERESIS = 1.0      # tat may lanh khi nhiet do xuong duoi (nguong - 1 do) 
 # An toan: mach chi gui tin hieu dieu khien cho module; KHONG dau truc tiep 220V vao mach mo hinh.
 AC_PIN = None
 DOOR_OPEN_MS = 5000
+FIRE_CLEAR_MS = 30000     # het lua 30 giay moi dong cua lai
 TRASH_CLOSE_MS = 3000
 TRASH_DISTANCE_CM = 10
 
@@ -76,7 +79,7 @@ state = {'system_active': True, 'light_mode': 'auto', 'light_manual': False,
          'door_open': False, 'door_deadline': None, 'trash_open': False,
          'trash_last_near': None, 'temperature': None, 'humidity': None,
          'light_pct': None, 'rfid_display': False, 'time_synced': False,
-         'lcd_msg': None, 'lcd_until': None}
+         'lcd_msg': None, 'lcd_until': None, 'fire': False, 'fire_clear_tick': None}
 LCD_MSG_MS = 30000
 
 
@@ -115,15 +118,40 @@ def set_rgb(color):
 
 
 def close_door():
+    if state['fire']: return   # dang co lua: khong gi duoc dong cua
     servo_D13.servo_write(90)
     state['door_open'] = False
     state['door_deadline'] = None
 
 
 def open_door_five_seconds():
+    if state['fire']: return   # cua dang mo khan cap, khong hen gio dong
     servo_D13.servo_write(180)
     state['door_open'] = True
     state['door_deadline'] = time.ticks_add(time.ticks_ms(), DOOR_OPEN_MS)
+
+
+def fire_step(tick):
+    # Mach 2 bao co lua -> mo cua ngay va GIU MO, ke ca khi he thong dang tat.
+    # Chi dong khi biet chac da het lua 30 giay. Mat lien lac giua chung thi cua van mo.
+    peer = peer_data(tick)
+    flame = peer.get('flame') if peer else None
+    if flame is True:
+        state['fire_clear_tick'] = None
+        if not state['fire']:
+            servo_D13.servo_write(180)   # loi servo thi 0,1 giay sau thu lai
+            state['fire'] = True
+            state['door_open'] = True
+            state['door_deadline'] = None
+            print('CO LUA: mo cua khan cap')
+    elif state['fire']:
+        if flame is not False: state['fire_clear_tick'] = None
+        elif state['fire_clear_tick'] is None: state['fire_clear_tick'] = tick
+        elif time.ticks_diff(tick, state['fire_clear_tick']) >= FIRE_CLEAR_MS:
+            state['fire'] = False
+            state['fire_clear_tick'] = None
+            close_door()
+            print('Het lua: dong cua')
 
 
 def close_trash():
@@ -246,6 +274,7 @@ def apply_command(cmd):
         state['fan_manual_pct'] = value
         apply_outputs()
     elif target == 'door' and type(value) is bool:
+        if state['fire']: return 'ok' if value else 'rejected'
         if value and not state['system_active']: return 'rejected'
         if value: open_door_five_seconds()
         else: close_door()
@@ -443,6 +472,7 @@ def local_time_parts():
 
 
 async def task_lcd():
+    show_peer = False   # luan phien: so do mach 1, roi khong khi + do on cua mach 2
     while not shutdown:
         msg = state['lcd_msg']
         if msg is not None and (state['lcd_until'] is None or time.ticks_diff(time.ticks_ms(), state['lcd_until']) >= 0):
@@ -455,13 +485,23 @@ async def task_lcd():
             except Exception as exc: print('LCD:', exc)
             await asleep_ms(1000)
             continue
+        if state['fire'] and not state['rfid_display']:
+            try:
+                lcd.clear()
+                lcd.show('!!! CO CHAY !!!', 0, 0)
+                lcd.show('RA CUA NGAY', 1, 0)
+            except Exception as exc: print('LCD:', exc)
+            await asleep_ms(1000)
+            continue
         if not state['rfid_display']:
             try:
                 day,clock=local_time_parts()
                 t=state['temperature']; a=state['light_pct']
                 lcd.clear()
                 lcd.show((day+'  '+clock)[:16],0,0)
-                lcd.show(('T:%sC AS:%s%%' % (round(t) if t is not None else '--',round(a) if a is not None else '--'))[:16],1,0)
+                peer=peer_data(time.ticks_ms()); show_peer=not show_peer and bool(peer)
+                if show_peer: lcd.show(('KK:%s%% On:%s%%' % tuple(round(v) if isinstance(v,(int,float)) else '--' for v in (peer.get('air_pct'),peer.get('sound_pct'))))[:16],1,0)
+                else: lcd.show(('T:%sC AS:%s%%' % (round(t) if t is not None else '--',round(a) if a is not None else '--'))[:16],1,0)
             except Exception as exc: print('LCD:',exc)
         await asleep_ms(5000)
 
@@ -657,6 +697,7 @@ def apply_web_config(cfg):
 def handle_sync_result(data, result):
     if not isinstance(result, dict) or result.get('ok') is not True:
         raise OSError('Worker did not accept sync')
+    link_from_web(result, time.ticks_ms())
     set_attendance_session(result.get('attendance_session'))
     apply_web_config(result.get('config'))
     accepted = result.get('accepted_scan_ids', [])
@@ -691,13 +732,123 @@ def handle_sync_result(data, result):
         queue_ack(cid, seen_commands[cid])
 
 
+# ===== HAI MACH NOI CHUYEN TRUC TIEP (phan nay GIONG HET nhau o main.py va main_mach_2.py) =====
+# Gui qua cung mang Wi-Fi, khong can Internet. Moi goi co chu ky lam tu DEVICE_TOKEN va ma dung trong 10-20 giay,
+# nen thiet bi khac trong mang khong gia duoc lenh mo cua. Wi-Fi chan mach-voi-mach thi dung so lieu tu web (cham hon).
+LINK_PORT = 50505
+LINK_FRESH_MS = 6000     # so lieu nhan truc tiep con dung trong 6 giay
+PEER_WEB_FRESH_MS = 15000
+LINK_EVERY_MS = 1000
+link = {'sock': None, 'nonce': '', 'old': '', 'nonce_tick': None, 'echo': '', 'ip': None,
+        'data': None, 'tick': None, 'web': None, 'web_tick': None, 'sent': None}
+
+
+def link_mac(text):
+    d = hashlib.sha256((DEVICE_TOKEN + text + DEVICE_TOKEN).encode('utf-8')).digest()
+    return binascii.hexlify(d).decode('ascii')[:32]
+
+
+def link_pack(data, tick):
+    if link['nonce_tick'] is None or time.ticks_diff(tick, link['nonce_tick']) >= 10000:
+        link['old'] = link['nonce']
+        link['nonce'] = binascii.hexlify(os.urandom(8)).decode('ascii')
+        link['nonce_tick'] = tick
+    text = json.dumps({'from': DEVICE_ID, 'nonce': link['nonce'], 'echo': link['echo'], 'data': data})
+    return (link_mac(text) + text).encode('utf-8')
+
+
+def link_accept(packet, ip, tick):
+    try:
+        raw = packet.decode('utf-8')
+        if len(raw) > 700 or link_mac(raw[32:]) != raw[:32]: return False
+        msg = json.loads(raw[32:])
+        if msg['from'] != PEER_ID or not isinstance(msg['data'], dict): return False
+        link['echo'] = str(msg['nonce'])[:16]
+        link['ip'] = ip
+        # Goi cu bi phat lai khong mang ma moi nhat cua mach nay -> bo qua.
+        if not msg['echo'] or msg['echo'] not in (link['nonce'], link['old']): return False
+    except Exception:
+        return False
+    link['data'] = msg['data']
+    link['tick'] = tick
+    return True
+
+
+def link_close():
+    try: link['sock'].close()
+    except Exception: pass
+    link['sock'] = None
+    link['ip'] = None
+
+
+def link_read(tick):
+    if link['sock'] is None: return
+    for _ in range(20):
+        try: packet, addr = link['sock'].recvfrom(800)
+        except OSError as exc:
+            if not exc.args or exc.args[0] not in (11, 110, 116): link_close()
+            return
+        link_accept(packet, addr[0], tick)
+
+
+def link_send(data, tick):
+    if not wifi_connected():
+        if link['sock'] is not None: link_close()
+        return
+    try:
+        if link['sock'] is None:
+            s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+            link['sock'] = s
+            try: s.setsockopt(getattr(socket, 'SOL_SOCKET', 0xfff), getattr(socket, 'SO_BROADCAST', 0x20), 1)
+            except Exception: pass
+            s.bind(('0.0.0.0', LINK_PORT))
+            s.setblocking(False)
+        ip, mask = wifi.ifconfig()[:2]
+        everyone = '.'.join(str(int(a) | (255 - int(b))) for a, b in zip(ip.split('.'), mask.split('.')))
+        packet = link_pack(data, tick)
+        link['sent'] = tick
+        link['sock'].sendto(packet, (everyone, LINK_PORT))
+        if link['ip']: link['sock'].sendto(packet, (link['ip'], LINK_PORT))
+    except Exception as exc:
+        print('Link:', exc)
+        link_close()
+
+
+def link_from_web(result, tick):
+    link['web'] = result.get('peer') if isinstance(result.get('peer'), dict) else None
+    link['web_tick'] = tick
+
+
+def peer_data(tick):
+    # Uu tien so lieu truc tiep; mat thi dung so lieu web gui ve; ca hai deu cu -> None (khong biet).
+    if link['tick'] is not None and time.ticks_diff(tick, link['tick']) < LINK_FRESH_MS: return link['data']
+    if link['web'] is not None and time.ticks_diff(tick, link['web_tick']) < PEER_WEB_FRESH_MS: return link['web']
+    return None
+# ===== HET PHAN CHUNG =====
+
+
+def link_data():
+    return {'temperature': state['temperature'], 'humidity': state['humidity'], 'light_pct': state['light_pct'], 'door_open': state['door_open']}
+
+
+async def task_link():
+    while not shutdown:
+        tick = time.ticks_ms()
+        try:
+            link_read(tick)
+            fire_step(tick)
+            if link['sent'] is None or time.ticks_diff(tick, link['sent']) >= LINK_EVERY_MS: link_send(link_data(), tick)
+        except Exception as exc: print('Link:', exc)
+        await asleep_ms(100)
+
+
 async def task_sync():
     ntp_attempted = False
     synced_once = False
     wifi_announced = False
     while not shutdown:
         # Keep blocking TLS/NTP calls away from active servo close deadlines.
-        if state['door_open'] or state['trash_open']:
+        if state['door_deadline'] is not None or state['trash_open']:
             await asleep_ms(250)
             continue
         if not wifi_connected():
@@ -715,7 +866,7 @@ async def task_sync():
             print('WiFi connected')
             wifi_announced = True
         # join_wifi yields: recheck both servos before blocking network calls.
-        if state['door_open'] or state['trash_open']:
+        if state['door_deadline'] is not None or state['trash_open']:
             await asleep_ms(250)
             continue
         try:
@@ -736,7 +887,7 @@ async def task_sync():
             except Exception:
                 pass
         if (ENABLE_NTP and ntptime is not None and synced_once
-                and not ntp_attempted and not state['door_open'] and not state['trash_open']):
+                and not ntp_attempted and not state['door_deadline'] is not None and not state['trash_open']):
             ntp_attempted = True
             try:
                 ntptime.host = 'time.google.com'
@@ -791,6 +942,7 @@ async def main():
     if (WIFI_SSID and DEVICE_TOKEN and 'NHAP_' not in WIFI_SSID
             and 'NHAP_' not in DEVICE_TOKEN and WORKER_URL.startswith('https://')
             and 'TEN_WORKER' not in WORKER_URL):
+        create_task(task_link())
         create_task(task_sync())
     else:
         print('HTTPS disabled: check WiFi / WORKER_URL / DEVICE_TOKEN')

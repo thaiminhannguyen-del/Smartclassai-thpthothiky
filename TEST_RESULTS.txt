@@ -28,3 +28,5 @@ AI (14/12/2026): PASS 68 assertions tests/test_ai.mjs (SQLite). Browser test wit
 31/12/2026 - Zalo: PASS 41 test_zalo; PASS 43 test_lms_browser (may chu Zalo gia). Gui tin Zalo that: NOT TESTED.
 
 02/01/2027 - Mach YOLO UNO so 2: PASS 37 test_device_board2 (co va chua co MQ-2); PASS 33 test_board2; 3262 test_worker; 74 test_v6; 90 test_ai; 41 test_zalo; 97 test_lms. Chromium: trang Tong quan, Canh bao, Thiet bi, So do lop voi 2 mach gia lap. Mach that, cam bien that, Cloudflare that: NOT TESTED.
+
+02/01/2027 - Hai mach dong bo (UDP cung Wi-Fi), lua -> coi lien tuc + mo cua, on -> nhac trat tu, khong khi kem -> web: PASS 35 test_two_boards; 52 test_device_board2; 38 test_board2; 10085 test_device; 28 test_device_v6; 3262 test_worker; 74 test_v6; 90 test_ai; 41 test_zalo; 97 test_lms; 43 test_lms_browser; 17 test_safety_browser. Chromium: dai bao khong khi kem, bao chay, 2 mach gia lap. Mach that, Wi-Fi that, cam bien that, Cloudflare that: NOT TESTED.

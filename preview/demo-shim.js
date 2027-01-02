@@ -37,9 +37,8 @@
   function readings() {
     const t = now(), r = {}; for (const m of ['temperature','humidity','light_pct','air_pct','sound_pct','smoke_pct']) r[m] = Math.round((val(m, t) + (Math.random() - .5) * .3) * 10) / 10;
     r.co2_ppm = r.noise_db = null; r.flame = false; r.temp_rise = .1;
-    if (!D.fire) D.mute = 0;
-    r.safety_seen = r.safety_online = true; r.buzzer_on = !!D.fire && now() > (D.mute || 0);
-    if (D.fire) { r.smoke_pct = 72; r.air_pct = 58; r.flame = true; r.temp_rise = 2.4; r.temperature += 2.5; }
+    r.safety_seen = r.safety_online = true; r.buzzer_on = !!D.fire;
+    if (D.fire) { r.smoke_pct = 72; r.air_pct = 58; r.air_bad = true; r.flame = true; r.temp_rise = 2.4; r.temperature += 2.5; }
     return r;
   }
   function autoStep(r) {
@@ -57,7 +56,7 @@
     const drill = D.drills.find(x => !x.ended_at);
     if (drill && Math.random() < .35) { const safe = D.safe[drill.id]; const left = drill.expected.filter(id => !safe.some(s => s.student_id === id)); if (left.length > 1) { const id = left[Math.random() * left.length | 0]; safe.push({student_id:id, ts:now(), source:NAMES.find(n => n[0] === id)[2] ? 'rfid' : 'ai'}); } }
   }
-  function fireLevel(r) { const s = D.settings, why = []; if (r.smoke_pct >= s.smoke_threshold) why.push('Khói/gas vượt ngưỡng'); if (r.flame) why.push('Cảm biến lửa phát hiện lửa'); if (r.temp_rise >= s.temp_rise) why.push('Nhiệt độ tăng nhanh'); return {level:why.length >= 2 ? 2 : why.length, reasons:why.join(', ')}; }
+  function fireLevel(r) { const s = D.settings, why = []; if (r.smoke_pct >= s.smoke_threshold) why.push('Khói/gas vượt ngưỡng'); if (r.flame) why.push('Cảm biến lửa phát hiện lửa'); if (r.temp_rise >= s.temp_rise) why.push('Nhiệt độ tăng nhanh'); return {level:r.flame ? 2 : Math.min(2, why.length), reasons:why.join(', ')}; }
   let lastAlarm = 0;
   function status() {
     const r = readings(); autoStep(r); const f = fireLevel(r);
@@ -76,7 +75,7 @@
       else if (t === 'ac') { c.ac_mode = 'manual'; c.ac_on = v; } else if (t === 'ac_mode') c.ac_mode = v;
       else if (t === 'light_mode') c.light_mode = v; else if (t === 'fan_mode') c.fan_mode = v;
       else if (t === 'door') { c.door_open = v; if (v) setTimeout(() => c.door_open = false, 5000); }
-      else if (t === 'buzzer') { if (v === 'mute') D.mute = now() + 120e3; }
+      else if (t === 'buzzer') { if (D.fire) { entry.result = 'Mạch an toàn từ chối (đang có lửa)'; return; } }
       else if (t === 'lcd') { c.lcd_text = v; setTimeout(() => { if (c.lcd_text === v) c.lcd_text = null; }, 30000); }
       entry.result = 'Thiết bị đã xác nhận';
     }, 1500);
