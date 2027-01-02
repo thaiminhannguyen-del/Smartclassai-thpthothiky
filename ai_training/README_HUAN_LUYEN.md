@@ -101,15 +101,10 @@ Khi cảnh báo: trang kêu 3 tiếng bíp, hiện khung đỏ, máy chủ ghi v
 
 ## 3. Đưa lên website
 
-1. Áp dụng bảng mới (chỉ thêm bảng `safety_alerts`, không đổi dữ liệu cũ). Sao lưu trước:
-   ```powershell
-   cd worker
-   npx.cmd wrangler d1 export DB --remote --output=../backup-truoc-ai.sql --config wrangler.jsonc
-   npx.cmd wrangler d1 migrations apply DB --remote --config wrangler.jsonc
-   ```
+1. Các bảng dữ liệu tự tạo trên Netlify, không cần làm gì (xem `HUONG_DAN_NETLIFY.md`).
 2. Mô hình bạo lực: giải nén `out_bao_luc_web_model.zip` vào `worker/public/models/bao-luc/`.
    Mô hình điểm danh: dùng link Teachable Machine, hoặc giải nén vào `worker/public/models/diem-danh/` (thư mục này đã được `.gitignore`, không lên GitHub).
-3. `npx.cmd wrangler deploy --config wrangler.jsonc --keep-vars`
+3. Đưa lên nhánh `main` trên GitHub, Netlify tự đăng bản mới.
 4. Đăng nhập trang chính ▸ **Giám sát** ▸ **Mở Giám sát AI** (hoặc vào `/giam-sat.html`).
    * **Điểm danh**: mở phiên ở trang Sĩ số ▸ nhập link mô hình ▸ **Tải mô hình** ▸ **Bật camera + AI**. Mỗi bạn đứng trước camera khoảng 1,5 giây.
    * **Bạo lực**: chọn tab Phát hiện bạo lực ▸ nhập `/models/bao-luc/` ▸ Tải ▸ Bật camera. Luôn để trang hiện trên màn hình: khi thu nhỏ hoặc chuyển tab, trình duyệt làm chậm AI và có thể bỏ sót.

@@ -1,16 +1,20 @@
-# Netlify: chỉ xuất bản BẢN XEM TRƯỚC (demo, số liệu mô phỏng). Web thật chạy trên Cloudflare Worker.
+# SMART CLASS AI trên Netlify: giao diện, máy chủ API (/api/*) và dữ liệu đều nằm ở đây, không dùng Cloudflare.
+#  - dist/              : giao diện (build chép từ worker/public; bản demo ở /demo/)
+#  - netlify/functions/ : máy chủ API, chạy mã trong worker/src
+#  - Dữ liệu: một tệp SQLite trong Netlify Blobs, tự tạo ở lần gọi đầu
+# Cần 2 biến môi trường trên Netlify: ADMIN_PASSWORD và DEVICE_TOKEN (xem HUONG_DAN_NETLIFY.md)
 [build]
-  publish = "preview"
-  command = ""
+  command = "node netlify/build.mjs"
+  publish = "dist"
+  functions = "netlify/functions"
 
-[[redirects]]
-  from = "/"
-  to = "/scai-v6-preview.html"
-  status = 200
+[build.environment]
+  NODE_VERSION = "24"
 
-# Không công khai file nguồn dùng để dựng bản xem trước
-[[redirects]]
-  from = "/*.py"
-  to = "/scai-v6-preview.html"
-  status = 404
-  force = true
+[functions]
+  node_bundler = "esbuild"
+
+[[headers]]
+  for = "/sw.js"
+  [headers.values]
+    Cache-Control = "no-cache"

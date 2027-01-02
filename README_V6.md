@@ -28,20 +28,10 @@ A3/A2 siêu âm, A1 ánh sáng, A0 RGB, D9/D10 nút, LCD, DHT20, RFID). Chỉ **
 3. Lịch sử phiên ghi cứng “/10” → lấy theo sĩ số thật.
 4. Nhãn “Tự động (trên 30°C / dưới 30%)” giờ đổi theo ngưỡng đang cài.
 
-## Triển khai (cập nhật Worker cũ, KHÔNG tạo database mới)
+## Triển khai
 
-Trong thư mục `worker/` (PowerShell):
-
-```powershell
-npm.cmd install
-npx.cmd wrangler d1 export DB --remote --output=../lhtm-truoc-v6.sql --config wrangler.jsonc   # sao lưu trước
-npx.cmd wrangler d1 migrations list DB --remote --config wrangler.jsonc                        # phải thấy 0004/0005 chưa áp dụng
-npx.cmd wrangler d1 migrations apply DB --remote --config wrangler.jsonc                       # chỉ thêm bảng/cột mới
-npx.cmd wrangler deploy --config wrangler.jsonc --keep-vars
-```
-
-Sau đó nạp `ohstem/main.py` mới lên YOLO UNO (điền lại Wi-Fi, WORKER_URL, DEVICE_TOKEN như bản V5 của bạn).
-Mạch V5 cũ vẫn chạy được với Worker V6 (chỉ thiếu ngưỡng từ web và chữ LCD) nên có thể nâng cấp web trước, mạch sau.
+Chạy hoàn toàn trên Netlify, không dùng Cloudflare: xem [HUONG_DAN_NETLIFY.md](HUONG_DAN_NETLIFY.md).
+Các ghi chú về Cloudflare/D1 bên dưới và trong `docs/cloudflare_cu/`, `README_BAT_DAU.md` là của bản cũ.
 
 Lửa, khói, không khí, âm thanh và còi nằm ở **mạch YOLO UNO số 2**: xem [HUONG_DAN_MACH_2.md](HUONG_DAN_MACH_2.md).
 Cảm biến gắn thêm vào mạch 1 (vd CO₂): đọc giá trị trong hàm `extra_readings()` ở `ohstem/main.py`.
@@ -115,11 +105,9 @@ Vào web sẽ chọn **Học sinh**, **Giáo viên** hoặc xem trang lớp khô
 - Học sinh (dùng ở nhà): việc tối nay, bài học kèm nút Hiểu/Chưa hiểu, bài tập có lưu nháp khi mất mạng, học bù buổi vắng, hỏi giáo viên, hẹn gặp, báo điểm danh sai.
 - Giáo viên: tổng kết phần chưa hiểu và câu làm sai, giao bài, in phiếu bài tập, trả lời câu hỏi, công cụ trên lớp, cấp PIN. Tài khoản giáo viên cũng điều khiển được thiết bị như quản trị viên.
 
-Bật trên web thật (trong thư mục `worker`):
-1. Sao lưu: `npx wrangler d1 export lhtm-db --remote --output backup.sql.bak`
-2. `npm run db:remote` để thêm các bảng của `0007_lms.sql` (không sửa bảng cũ).
-3. `npm run deploy`
-4. Vào web, chọn Giáo viên, tên `admin`, mật khẩu quản trị hiện có. Mở **Tài khoản**, cấp PIN cho từng em và tạo tài khoản giáo viên. PIN chỉ hiện một lần; lần đăng nhập đầu phải đổi.
+Bật trên web thật: làm theo [HUONG_DAN_NETLIFY.md](HUONG_DAN_NETLIFY.md); các bảng dữ liệu tự tạo.
+
+Vào web, chọn Giáo viên, tên `admin`, mật khẩu là `ADMIN_PASSWORD` trên Netlify. Mở **Tài khoản**, cấp PIN cho từng em và tạo tài khoản giáo viên. PIN chỉ hiện một lần; lần đăng nhập đầu phải đổi.
 
 Bảo mật: PIN lưu dạng băm; sai 5 lần khóa 15 phút; học sinh tự thoát sau 60 phút không dùng; quyền kiểm tra ở máy chủ; đáp án chỉ gửi sau khi nộp; câu hỏi ẩn tên thì các bạn không nhận được tên, giáo viên vẫn thấy.
 
@@ -135,7 +123,7 @@ Dùng Zalo Bot chính thức. Ai nhận tin gì:
 
 Cài đặt:
 1. Trong Zalo, tìm **Zalo Bot Manager** và chọn Tạo bot; tên bắt đầu bằng "Bot". Zalo nhắn lại token.
-2. Trong thư mục `worker`: `npm run db:remote` (migration `0009_zalo.sql`), `npx wrangler secret put ZALO_BOT_TOKEN`, `npm run deploy`. Không đưa token lên GitHub.
+2. Thêm biến môi trường `ZALO_BOT_TOKEN` trên Netlify rồi bấm Trigger deploy. Không đưa token lên GitHub.
 3. Đăng nhập `admin` ▸ Tài khoản ▸ **Nhận tin qua Zalo** ▸ Kết nối.
 4. Mỗi người lấy mã trên web rồi nhắn cho bot. Mã của phụ huynh do giáo viên cấp, hạn 7 ngày. Nhắn **HUY** để dừng.
 

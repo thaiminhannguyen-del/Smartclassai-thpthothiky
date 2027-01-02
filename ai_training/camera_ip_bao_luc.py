@@ -14,7 +14,7 @@ Chạy thử với webcam laptop (số 0) và hiện cửa sổ xem:
 
 Chạy với camera IP + gửi cảnh báo lên web:
     python camera_ip_bao_luc.py --camera "rtsp://user:matkhau@192.168.1.20:554/stream1" \
-        --model out_bao_luc --web https://lophocthongminh.<ten>.workers.dev
+        --model out_bao_luc --web https://smartclassai-thpthothiky.netlify.app
   (mật khẩu quản trị được hỏi khi chạy, hoặc đặt biến môi trường SCAI_ADMIN_PASSWORD)
 
 --model nhận:
@@ -251,7 +251,7 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--camera", required=True, help='link RTSP/HTTP của camera IP, hoặc số webcam (0)')
     ap.add_argument("--model", required=True, help="thư mục mô hình (Colab hoặc Teachable Machine Keras)")
-    ap.add_argument("--web", help="địa chỉ website, ví dụ https://lophocthongminh.xxx.workers.dev")
+    ap.add_argument("--web", help="địa chỉ website, ví dụ https://smartclassai-thpthothiky.netlify.app")
     ap.add_argument("--threshold", type=float, default=80, help="ngưỡng %% (mặc định 80)")
     ap.add_argument("--hold", type=float, default=2.0, help="giây giữ ổn định (mặc định 2)")
     ap.add_argument("--alert-labels", default="bao_luc", help="nhãn gây cảnh báo, cách nhau dấu phẩy")

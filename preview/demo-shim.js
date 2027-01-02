@@ -1,4 +1,4 @@
-/* CHỈ DÙNG CHO BẢN XEM TRƯỚC. Không triển khai lên Worker thật.
+/* CHỈ DÙNG CHO BẢN XEM TRƯỚC. Không triển khai lên web thật.
    Giả lập toàn bộ API của SCAI V6 bằng số liệu mô phỏng; tên học sinh là tên giả. */
 (() => {
   'use strict';

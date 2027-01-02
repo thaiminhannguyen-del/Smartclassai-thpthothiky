@@ -1,6 +1,6 @@
 /* SCAI V6 – các mục mới: điểm sức khỏe, cảm biến bổ sung, báo cháy, sơ đồ lớp, thiết bị,
    biểu đồ, nhật ký, điện năng, học liệu, sơ tán, ngưỡng chỉnh trên web, xuất Excel.
-   Chỉ dùng dữ liệu thật từ Worker. Không có số liệu mẫu trong bản chạy thật. */
+   Chỉ dùng dữ liệu thật từ máy chủ. Không có số liệu mẫu trong bản chạy thật. */
 (() => {
   'use strict';
   const $ = s => document.querySelector(s);

@@ -1,5 +1,5 @@
 # SCAI V6 - MACH YOLO UNO SO 2 (mach an toan): lua, khoi, chat luong khong khi, am thanh, coi bao.
-# Mach so 1 (ohstem/main.py) giu nguyen day va chan. Hai mach chay doc lap, cung gui len mot Worker.
+# Mach so 1 (ohstem/main.py) giu nguyen day va chan. Hai mach chay doc lap, cung gui len mot web Netlify.
 # Cam day (module OhStem, day Grove), theo chu in tren mach:
 #   cong A1-A0 = MQ-135 (khong khi)   cong A2-A1 = am thanh   cong D4-D3 = cam bien lua   cong D6-D5 = coi bao
 #   cong A3-A2 = de danh cho MQ-2 (khoi/gas), CHUA CO
@@ -8,7 +8,7 @@
 # Khong chia se file da dien mat khau. DEVICE_TOKEN dung CHUNG voi mach so 1.
 WIFI_SSID = 'NHAP_WIFI_SSID'
 WIFI_PASSWORD = 'NHAP_WIFI_PASSWORD'
-WORKER_URL = 'https://lophocthongminh.tranthanhliem-cmpp.workers.dev'
+WEB_URL = 'https://smartclassai-thpthothiky.netlify.app'
 DEVICE_TOKEN = 'NHAP_DEVICE_TOKEN'
 DEVICE_ID = 'lhtm-yolo-uno-2'
 PEER_ID = 'lhtm-yolo-uno'  # mach 1 (ohstem/main.py), dung CHUNG Wi-Fi va DEVICE_TOKEN
@@ -50,6 +50,7 @@ SMOKE_HOLD_MS = 10000
 MUTE_MS = 120000         # tat coi tu web 2 phut (khoi, nhac trat tu). KHONG tat duoc khi dang co lua
 TEST_MS = 2000
 SYNC_MS = 3500
+SYNC_IDLE_MS = 12000  # khong ai xem web: gui thua hon de tiet kiem han muc Netlify; co bao dong van gui ngay
 SERVER_FRESH_MS = 15000  # dau hieu nhiet do tang nhanh tu web chi co gia tri trong 15 giay
 
 air_in = Pins(AIR_PIN) if AIR_PIN is not None else None
@@ -246,11 +247,11 @@ def _read_exact(sock, size):
 def post_https_json(payload):
     # Nho: TLS certificate validation tuy firmware YOLO UNO; can test tren board.
     # Khong dung thu vien HTTP co timeout mac dinh 60s vi servo can an toan.
-    url = WORKER_URL.rstrip('/') + '/api/device/sync'
-    if not url.startswith('https://'): raise ValueError('CLOUDFLARE_URL phai la HTTPS')
+    url = WEB_URL.rstrip('/') + '/api/device/sync'
+    if not url.startswith('https://'): raise ValueError('WEB_URL phai la HTTPS')
     host_path = url[8:]
     host, path = host_path.split('/', 1)
-    if ':' in host or not host or not path: raise ValueError('Worker URL khong hop le')
+    if ':' in host or not host or not path: raise ValueError('WEB_URL khong hop le')
     body = json.dumps(payload).encode('utf-8')
     if len(body) > 9000: raise ValueError('Du lieu qua lon')
     addr = socket.getaddrinfo(host, 443, 0, socket.SOCK_STREAM)[0]
@@ -281,11 +282,11 @@ def post_https_json(payload):
                 k, v = line.split(b':', 1)
                 headers[k.strip().lower()] = v.strip().lower()
         if code != 200:
-            raise OSError('Worker HTTP {}'.format(code))
+            raise OSError('Web HTTP {}'.format(code))
         max_body = 16000
         data = b''
         if b'chunked' in headers.get(b'transfer-encoding', b''):
-            # Cloudflare may reply using HTTP/1.1 chunked transfer encoding.
+            # The server may reply using HTTP/1.1 chunked transfer encoding.
             for _ in range(1024):
                 line = conn.readline()
                 if not line: raise OSError('Truncated chunk header')
@@ -343,7 +344,7 @@ LINK_PORT = 50505
 LINK_FRESH_MS = 6000     # so lieu nhan truc tiep con dung trong 6 giay
 PEER_WEB_FRESH_MS = 15000
 LINK_EVERY_MS = 1000
-link = {'sock': None, 'nonce': '', 'old': '', 'nonce_tick': None, 'echo': '', 'ip': None,
+link = {'sock': None, 'idle': False, 'nonce': '', 'old': '', 'nonce_tick': None, 'echo': '', 'ip': None,
         'data': None, 'tick': None, 'web': None, 'web_tick': None, 'sent': None}
 
 
@@ -421,6 +422,14 @@ def link_send(data, tick):
 def link_from_web(result, tick):
     link['web'] = result.get('peer') if isinstance(result.get('peer'), dict) else None
     link['web_tick'] = tick
+    link['idle'] = result.get('idle') is True
+
+
+def sync_wait(tick):
+    # Chi gui thua khi web bao khong ai xem VA hai mach dang noi chuyen truc tiep (hoac khong co mach kia).
+    # Phai nhan tin lua qua web thi luon gui nhanh.
+    direct = link['tick'] is not None and time.ticks_diff(tick, link['tick']) < LINK_FRESH_MS
+    return SYNC_IDLE_MS if link['idle'] and (direct or link['web'] is None) else SYNC_MS
 
 
 def peer_data(tick):
@@ -450,7 +459,7 @@ def snapshot():
 
 def handle_sync_result(data, result):
     global SMOKE_THRESHOLD, NOISE_LIMIT
-    if not isinstance(result, dict) or result.get('ok') is not True: raise OSError('Worker did not accept sync')
+    if not isinstance(result, dict) or result.get('ok') is not True: raise OSError('Web did not accept sync')
     tick = time.ticks_ms()
     link_from_web(result, tick)
     state['rise'] = result.get('temp_rise') is True   # nhiet do tang nhanh, web tinh tu mach 1
@@ -554,7 +563,7 @@ async def task_sync():
             handle_sync_result(data, post_https_json(data))
         except Exception as exc:
             print('HTTPS sync:', exc)
-        for _ in range(SYNC_MS // 100):
+        for _ in range(sync_wait(time.ticks_ms()) // 100):
             if state['sync_now']: break
             await asleep_ms(100)
 
@@ -576,11 +585,11 @@ async def main():
     create_task(task_buzzer())
     create_task(task_led())
     create_task(task_print())
-    if 'NHAP_' not in WIFI_SSID and 'NHAP_' not in DEVICE_TOKEN and WORKER_URL.startswith('https://'):
+    if 'NHAP_' not in WIFI_SSID and 'NHAP_' not in DEVICE_TOKEN and WEB_URL.startswith('https://'):
         create_task(task_link())
         create_task(task_sync())
     else:
-        print('HTTPS disabled: check WiFi / WORKER_URL / DEVICE_TOKEN')
+        print('HTTPS disabled: check WiFi / WEB_URL / DEVICE_TOKEN')
     while not shutdown:
         await asleep_ms(100)
 

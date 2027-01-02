@@ -3,14 +3,16 @@
 # hai mach trao doi qua cung Wi-Fi: mach 2 thay lua thi mach nay mo cua D13 va giu mo.
 # D3 light, D7 fan, D13 RFID door, D12 trash lid, A3/A2 ultrasonic.
 # A0 RGB (4), A1 light, D9 OFF, D10 ON; LCD1602, RFID, DHT20 I2C.
-# Do not share this configured file. DEVICE_TOKEN must match the deployed Worker.
+# Do not share this configured file. DEVICE_TOKEN must match the one set on Netlify.
 WIFI_SSID = 'NHAP_WIFI_SSID'
 WIFI_PASSWORD = 'NHAP_WIFI_PASSWORD'
-WORKER_URL = 'https://lophocthongminh.tranthanhliem-cmpp.workers.dev'
+WEB_URL = 'https://smartclassai-thpthothiky.netlify.app'
 DEVICE_TOKEN = 'NHAP_DEVICE_TOKEN'
 DEVICE_ID = 'lhtm-yolo-uno'
 PEER_ID = 'lhtm-yolo-uno-2'  # mach an toan (ohstem/main_mach_2.py), dung CHUNG Wi-Fi va DEVICE_TOKEN
 HTTP_TIMEOUT = 4
+SYNC_MS = 3500        # co nguoi xem web, co lenh hoac co canh bao: gui moi 3,5 giay
+SYNC_IDLE_MS = 12000  # khong ai xem web: gui thua hon de tiet kiem han muc Netlify
 # uart = ONLY if camera is already connected to D5/D6. off = safe default.
 # app = ONLY if already using the OhStem App USB/BT recognition stream.
 CAMERA_MODE = 'off'  # Enable only the already-existing camera connection; no rewiring.
@@ -563,11 +565,11 @@ def _read_exact(sock, size):
 def post_https_json(payload):
     # Nho: TLS certificate validation tuy firmware YOLO UNO; can test tren board.
     # Khong dung thu vien HTTP co timeout mac dinh 60s vi servo can an toan.
-    url = WORKER_URL.rstrip('/') + '/api/device/sync'
-    if not url.startswith('https://'): raise ValueError('CLOUDFLARE_URL phai la HTTPS')
+    url = WEB_URL.rstrip('/') + '/api/device/sync'
+    if not url.startswith('https://'): raise ValueError('WEB_URL phai la HTTPS')
     host_path = url[8:]
     host, path = host_path.split('/', 1)
-    if ':' in host or not host or not path: raise ValueError('Worker URL khong hop le')
+    if ':' in host or not host or not path: raise ValueError('WEB_URL khong hop le')
     body = json.dumps(payload).encode('utf-8')
     if len(body) > 9000: raise ValueError('Du lieu qua lon')
     addr = socket.getaddrinfo(host, 443, 0, socket.SOCK_STREAM)[0]
@@ -598,11 +600,11 @@ def post_https_json(payload):
                 k, v = line.split(b':', 1)
                 headers[k.strip().lower()] = v.strip().lower()
         if code != 200:
-            raise OSError('Worker HTTP {}'.format(code))
+            raise OSError('Web HTTP {}'.format(code))
         max_body = 16000
         data = b''
         if b'chunked' in headers.get(b'transfer-encoding', b''):
-            # Cloudflare may reply using HTTP/1.1 chunked transfer encoding.
+            # The server may reply using HTTP/1.1 chunked transfer encoding.
             for _ in range(1024):
                 line = conn.readline()
                 if not line: raise OSError('Truncated chunk header')
@@ -694,7 +696,7 @@ def apply_web_config(cfg):
 
 def handle_sync_result(data, result):
     if not isinstance(result, dict) or result.get('ok') is not True:
-        raise OSError('Worker did not accept sync')
+        raise OSError('Web did not accept sync')
     link_from_web(result, time.ticks_ms())
     set_attendance_session(result.get('attendance_session'))
     apply_web_config(result.get('config'))
@@ -737,7 +739,7 @@ LINK_PORT = 50505
 LINK_FRESH_MS = 6000     # so lieu nhan truc tiep con dung trong 6 giay
 PEER_WEB_FRESH_MS = 15000
 LINK_EVERY_MS = 1000
-link = {'sock': None, 'nonce': '', 'old': '', 'nonce_tick': None, 'echo': '', 'ip': None,
+link = {'sock': None, 'idle': False, 'nonce': '', 'old': '', 'nonce_tick': None, 'echo': '', 'ip': None,
         'data': None, 'tick': None, 'web': None, 'web_tick': None, 'sent': None}
 
 
@@ -815,6 +817,14 @@ def link_send(data, tick):
 def link_from_web(result, tick):
     link['web'] = result.get('peer') if isinstance(result.get('peer'), dict) else None
     link['web_tick'] = tick
+    link['idle'] = result.get('idle') is True
+
+
+def sync_wait(tick):
+    # Chi gui thua khi web bao khong ai xem VA hai mach dang noi chuyen truc tiep (hoac khong co mach kia).
+    # Phai nhan tin lua qua web thi luon gui nhanh.
+    direct = link['tick'] is not None and time.ticks_diff(tick, link['tick']) < LINK_FRESH_MS
+    return SYNC_IDLE_MS if link['idle'] and (direct or link['web'] is None) else SYNC_MS
 
 
 def peer_data(tick):
@@ -894,7 +904,10 @@ async def task_sync():
                 state['time_synced'] = True
             except Exception as exc:
                 print('NTP skipped:', exc)
-        await asleep_ms(3500)
+        # Dang nghi dai ma co the quet, lenh can xac nhan hoac co lua thi gui luon.
+        for i in range(sync_wait(time.ticks_ms()) // 100):
+            if i * 100 >= SYNC_MS and (pending_scans or pending_acks or state['fire']): break
+            await asleep_ms(100)
 
 
 def deinit():
@@ -938,12 +951,11 @@ async def main():
     create_task(task_camera())
     create_task(task_lcd())
     if (WIFI_SSID and DEVICE_TOKEN and 'NHAP_' not in WIFI_SSID
-            and 'NHAP_' not in DEVICE_TOKEN and WORKER_URL.startswith('https://')
-            and 'TEN_WORKER' not in WORKER_URL):
+            and 'NHAP_' not in DEVICE_TOKEN and WEB_URL.startswith('https://')):
         create_task(task_link())
         create_task(task_sync())
     else:
-        print('HTTPS disabled: check WiFi / WORKER_URL / DEVICE_TOKEN')
+        print('HTTPS disabled: check WiFi / WEB_URL / DEVICE_TOKEN')
     while not shutdown:
         await asleep_ms(100)
 

@@ -1,4 +1,4 @@
-/* LHTM secure API: one Cloudflare Worker, D1, static site assets.
+/* LHTM secure API: runs on Netlify Functions (netlify/), SQLite in Netlify Blobs.
    No students/attendance data on public endpoints, no secrets in static HTML.
    Do not use UID alone as strong authentication for physical access. */
 import {notify, zaloWebhook} from './zalo.js';
@@ -689,7 +689,7 @@ export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
     if (!url.pathname.startsWith('/api/')) return env.ASSETS.fetch(request);
-    if (!requireEnv(env)) return error(503, 'Chưa cấu hình D1 và secrets');
+    if (!requireEnv(env)) return error(503, 'Chưa cấu hình cơ sở dữ liệu và khóa');
     if (ctx?.waitUntil) env = {...env, WAIT: p => ctx.waitUntil(p)};
     try {
       const method = request.method;
@@ -748,7 +748,7 @@ export default {
     } catch (ex) {
       if (ex instanceof SyntaxError || ex?.message === 'BODY_TOO_LARGE' || ex?.message === 'JSON_REQUIRED' || ex?.message === 'INVALID_OBJECT') return error(400, 'Nội dung yêu cầu không hợp lệ');
       console.error('LHTM API error:', ex);
-      return error(500, 'Lỗi máy chủ. Kiểm tra nhật ký Worker');
+      return error(500, 'Lỗi máy chủ. Kiểm tra nhật ký Functions trên Netlify');
     }
   }
 };

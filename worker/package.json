@@ -1,16 +1,9 @@
 {
-  "name": "lhtm-yolo-uno-cloudflare",
-  "version": "5.0.0",
+  "name": "scai-server",
+  "version": "6.1.0",
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "wrangler dev",
-    "check": "node --check src/index.js && node --check src/lms.js && node --check src/zalo.js && node --check public/app.js && node --check public/hoc-tap.js && node --check public/giam-sat.js && node --check public/giam-sat-logic.js",
-    "db:local": "wrangler d1 migrations apply DB --local",
-    "db:remote": "wrangler d1 migrations apply DB --remote",
-    "deploy": "wrangler deploy"
-  },
-  "devDependencies": {
-    "wrangler": "^4.0.0"
+    "check": "node --check src/index.js && node --check src/lms.js && node --check src/zalo.js && node --check public/app.js && node --check public/hoc-tap.js && node --check public/giam-sat.js && node --check public/giam-sat-logic.js"
   }
 }

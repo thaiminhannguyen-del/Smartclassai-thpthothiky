@@ -101,4 +101,11 @@ async def live():
 asyncio.run(live())
 cut = lambda f: (lambda t: t[t.index('# ===== HAI MACH'):t.index('# ===== HET PHAN CHUNG')])((g['ROOT'] / 'ohstem' / f).read_text(encoding='utf-8'))
 ck(cut('main.py') == cut('main_mach_2.py'), 'phan noi chuyen hai mach giong nhau')
+# Nhip gui web: chi thua khi web bao khong ai xem va khong phai cho tin lua qua web
+for m in (a, b):
+    L, t = m['link'], clock[0]
+    def wait(idle, tick, web): L.update(idle=idle, tick=tick, web=web); return m['sync_wait'](t)
+    ck(wait(False, t, None) == 3500 and wait(True, t, {'flame': False}) == 12000 and wait(True, None, None) == 12000, 'nhip gui')
+    ck(wait(True, t - 7000, {'flame': False}) == 3500, 'mat noi truc tiep thi gui nhanh')
+    m['link_from_web']({'ok': True}, t); ck(L['idle'] is False, 'may chu cu khong co idle: gui nhanh')
 print('PASS %d two-board link mock assertions; real boards not tested' % g['checks'])

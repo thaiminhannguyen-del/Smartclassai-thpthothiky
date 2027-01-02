@@ -44,23 +44,9 @@ Khi có MQ-2: cắm vào cổng A3-A2, đổi `SMOKE_PIN = None` thành `SMOKE_P
 
 ## Cập nhật web trước, nạp mạch sau
 
-Trong thư mục `worker/`:
-
-```powershell
-npx.cmd wrangler d1 export DB --remote --output=../truoc-mach-2.sql --config wrangler.jsonc
-npx.cmd wrangler d1 migrations apply DB --remote --config wrangler.jsonc
-npx.cmd wrangler deploy --config wrangler.jsonc --keep-vars
-```
-
-Migration `0010_board2_safety.sql` chỉ thêm cột. Phải chạy trước khi deploy.
-
-Khóa `DEVICE_TOKEN` trong hai mạch phải giống hệt khóa đã lưu trên Cloudflare. Nếu không chắc, đặt lại rồi dán khóa khi được hỏi:
-
-```powershell
-npx.cmd wrangler secret put DEVICE_TOKEN --config wrangler.jsonc
-```
-
-Serial báo lỗi 401 nghĩa là khóa không khớp. Trang Netlify là bản demo với số liệu giả lập; hai mạch gửi số đo về địa chỉ `WORKER_URL` (Cloudflare).
+Web, máy chủ và dữ liệu chạy trên Netlify: làm theo [HUONG_DAN_NETLIFY.md](HUONG_DAN_NETLIFY.md) trước.
+Khóa `DEVICE_TOKEN` trong hai mạch phải giống hệt biến `DEVICE_TOKEN` trên Netlify. Serial báo lỗi 401 nghĩa là khóa không khớp.
+Hai mạch gửi số đo về địa chỉ `WEB_URL` ở đầu chương trình.
 
 Sau đó mở `ohstem/main_mach_2.py` trong OhStem App, điền `WIFI_SSID`, `WIFI_PASSWORD`, `DEVICE_TOKEN` (**giống mạch 1**), rồi nạp vào **mạch 2**.
 Giữ nguyên `DEVICE_ID = 'lhtm-yolo-uno-2'`.

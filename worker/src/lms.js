@@ -5,7 +5,7 @@ import {handleZalo, notify, parentLinks, sentAbsences} from './zalo.js';
 const COOKIE = 'lhtm_user';
 const TTL = {student: 60 * 60e3, teacher: 8 * 3600e3};   // tự đăng xuất khi không dùng
 const LOCK_AFTER = 5, LOCK_MS = 15 * 60e3, IP_FAILS = 40, DAY = 86400e3;
-// Gói Workers miễn phí giới hạn CPU mỗi lượt gọi, nên số vòng băm vừa phải; chống dò PIN dựa vào khóa tài khoản.
+// Mỗi lượt gọi tốn hạn mức máy chủ, nên số vòng băm vừa phải; chống dò PIN dựa vào khóa tài khoản.
 const ITERATIONS = 15000, MAX_BYTES = 40000;
 const hex = b => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('');
 const unhex = s => Uint8Array.from(s.match(/../g) || [], x => parseInt(x, 16));
@@ -350,7 +350,7 @@ export async function handleLms(request, env, url, ctx) {
   const who = u ? publicMe(u) : await ctx.isAdmin(request, env) ? {id: 'admin', role: 'admin', name: ctx.ADMIN_NAME, code: 'admin', must_change: false} : null;
   if (method === 'GET' && path === 'me') return respond({ok: true, me: who});
   if (!who) return error(401, 'Cần đăng nhập');
-  if (method === 'POST' && path === 'password') return u ? changePassword(env, ctx, u, await readBody(request), request) : error(400, 'Mật khẩu quản trị đổi trong cài đặt Cloudflare');
+  if (method === 'POST' && path === 'password') return u ? changePassword(env, ctx, u, await readBody(request), request) : error(400, 'Mật khẩu quản trị đổi ở biến ADMIN_PASSWORD trên Netlify');
   if (who.must_change) return error(403, 'Cần đổi PIN hoặc mật khẩu trước khi dùng');
   const [area, action] = path.split('/');
   if (area === 'zalo') {

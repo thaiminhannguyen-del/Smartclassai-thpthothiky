@@ -1,5 +1,5 @@
 /* Nhắn tin Zalo bằng Zalo Bot chính thức (bot.zaloplatforms.com).
-   Token chỉ nằm trong secret ZALO_BOT_TOKEN của Worker. Người nhận tự liên kết bằng mã dùng một lần:
+   Token chỉ nằm trong biến môi trường ZALO_BOT_TOKEN của Netlify. Người nhận tự liên kết bằng mã dùng một lần:
    web cấp mã, người đó nhắn mã cho bot, bot gọi webhook và máy chủ mới biết chat_id. */
 const API = 'https://bot-api.zaloplatforms.com/bot';
 const WEEK = 7 * 86400e3, CODE_TTL = {admin: 15 * 60e3, teacher: 15 * 60e3, student: 15 * 60e3, parent: WEEK};
@@ -11,6 +11,8 @@ const hookSecret = (env, sha) => sha('scai-zalo-webhook:' + env.ZALO_BOT_TOKEN);
 
 async function call(env, method, body) {
   let r, j = null;
+  // Lưu dữ liệu trước khi nhắn ra ngoài: nếu phải chạy lại yêu cầu thì chưa có tin nào được gửi
+  if (env.COMMIT) await env.COMMIT();
   try { r = await fetch(API + env.ZALO_BOT_TOKEN + '/' + method, {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify(body || {}), signal: AbortSignal.timeout(8000)}); j = await r.json(); }
   catch { throw new Error('Không kết nối được Zalo'); } // không ghi lỗi gốc vì địa chỉ có chứa token
   if (r.ok && j?.ok) return j.result;
@@ -102,7 +104,7 @@ export async function handleZalo(action, method, env, ctx, who, url, b, missedOf
   }
   if (action === 'setup') {
     if (who.role !== 'admin') return error(403, 'Chỉ quản trị viên được kết nối bot');
-    if (!ready(env)) return error(409, 'Chưa có token của bot trên Cloudflare');
+    if (!ready(env)) return error(409, 'Chưa có token của bot trên Netlify');
     try {
       const bot = await call(env, 'getMe'), name = String(bot?.display_name || bot?.account_name || 'Zalo Bot').slice(0, 80);
       await call(env, 'setWebhook', {url: url.origin + '/api/zalo/webhook', secret_token: await hookSecret(env, ctx.sha)});
