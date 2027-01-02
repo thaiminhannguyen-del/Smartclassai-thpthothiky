@@ -1,7 +1,7 @@
 """Chạy trọn chương trình camera_ip_bao_luc.py với máy chủ thật (SQLite): video giả, mô hình giả luôn trả 72% bạo lực.
 72% thấp hơn ngưỡng 75% nên lúc đầu không được báo; đổi cấu hình trên web xuống 70% thì phải báo mà không cần chạy lại.
 Cần numpy và opencv-python-headless. Chạy: python3 tests/test_camera_ip.py"""
-import json, os, re, subprocess, sys, tempfile, threading, time
+import json, os, re, subprocess, sys, tempfile, threading, time, urllib.error
 from pathlib import Path
 import cv2
 import numpy as np
@@ -71,6 +71,16 @@ with tempfile.TemporaryDirectory() as tmp:
         x = wait(lambda x: x['camera'] and x['camera']['config_at'] == 0 and x['camera']['working'] and x['camera']['fps'])
         ck(x['open'] == 0 and 71 < x['camera']['peak'] < 73, '72% dưới ngưỡng 75%: không báo, web thấy mức nghi ngờ')
         ck(3.5 < x['camera']['fps'] <= 5.5 and (3, 224, 224, 3) in shapes, 'chạy 5 khung/giây, nhìn 3 ô')
+        # hình cho trang Giám sát: chỉ đúng địa chỉ web và đúng máy này
+        def pic(origin=url, host=None):
+            h = {**({'origin': origin} if origin else {}), **({'host': host} if host else {})}
+            try:
+                r = urllib.request.urlopen(urllib.request.Request('http://127.0.0.1:8765/frame.jpg', headers=h), timeout=5); return r.status, r.headers, r.read()
+            except urllib.error.HTTPError as e: return e.code, e.headers, b''
+        s, h, jpg = pic(); ck(s == 200 and h['access-control-allow-origin'] == url and h['x-level'] == '72', 'trang web lấy được hình và mức nghi ngờ')
+        ck(cv2.imdecode(np.frombuffer(jpg, np.uint8), 1).shape == (180, 320, 3), 'hình JPEG đúng cỡ')
+        for bad in ({'origin': 'https://evil.example'}, {'origin': None}, {'host': 'evil.example:8765'}):
+            s, h, jpg = pic(**bad); ck(s == 403 and not jpg and not h['access-control-allow-origin'], 'từ chối nơi khác lấy hình')
         cfg = web._post('/api/admin/safety/config', dict(threshold=70, hold_s=1, ratio=.5, fps=10, cooldown_s=30, wide=False))['config']
         x = wait(lambda x: x['camera']['config_at'] == cfg['updated_at'] and x['open'] == 1)
         ck(x['alerts'][0]['confidence'] == 72, 'đổi ngưỡng trên web: chương trình báo ngay, không chạy lại')

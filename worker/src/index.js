@@ -32,7 +32,7 @@ const DEVICE_ONLINE_MS = 25000;
 const SETTINGS = Object.freeze({
   light_threshold:[30,5,95], fan_temp_threshold:[30,20,40], ac_temp_threshold:[33,22,40],
   co2_warn:[1000,400,5000], noise_yellow:[55,30,120], noise_red:[70,30,130],
-  air_warn:[35,1,100], sound_yellow:[20,1,100], sound_red:[40,1,100], // % của MQ-135 và module âm thanh, không phải ppm/dB
+  air_warn:[35,1,100], sound_yellow:[20,1,100], sound_red:[40,1,100], noise_buzzer:[1,0,1], // % của MQ-135 và module âm thanh, không phải ppm/dB
   smoke_threshold:[40,1,100], temp_rise:[2,0.5,10],
   temp_good_min:[25,10,35], temp_good_max:[30,15,40], light_good:[40,1,100],
   w_temp:[25,0,100], w_light:[25,0,100], w_co2:[25,0,100], w_noise:[25,0,100],
@@ -322,7 +322,8 @@ async function saveSettings(request,env){
   if(next.ac_temp_threshold<=next.fan_temp_threshold)return error(400,'Ngưỡng bật máy lạnh phải cao hơn ngưỡng bật quạt');
   await env.DB.prepare('UPDATE settings SET json=?,updated_at=? WHERE id=1').bind(JSON.stringify(next),now()).run();
   const changed=Object.keys(next).filter(k=>next[k]!==cur[k]);
-  if(changed.length)await logAction(env,'Lưu cài đặt: '+changed.map(k=>`${k} ${cur[k]} → ${next[k]}`).join(', ').slice(0,180),null,changed.some(k=>k==='light_threshold'||k==='fan_temp_threshold'||k==='ac_temp_threshold')?'Đã lưu, YOLO UNO nhận ở lần đồng bộ kế tiếp':'Đã lưu');
+  if(changed.length===1&&changed[0]==='noise_buzzer')await logAction(env,`Còi nhắc trật tự: ${next.noise_buzzer?'Bật':'Tắt'}`,null,'Đã lưu, mạch 2 nhận ở lần đồng bộ kế tiếp');
+  else if(changed.length)await logAction(env,'Lưu cài đặt: '+changed.map(k=>`${k} ${cur[k]} → ${next[k]}`).join(', ').slice(0,180),null,changed.some(k=>k==='light_threshold'||k==='fan_temp_threshold'||k==='ac_temp_threshold')?'Đã lưu, YOLO UNO nhận ở lần đồng bộ kế tiếp':'Đã lưu');
   return respond({ok:true,settings:next});
 }
 async function adminLog(env){
@@ -623,7 +624,7 @@ async function syncSafetyBoard(payload, env) {
     SAFETY_ID, t, num(r.wifi_rssi, -120, 0), num(r.smoke_pct, 0, 100), typeof r.flame === 'boolean' ? bool(r.flame) : null, num(r.air_pct, 0, 100), num(r.sound_pct, 0, 100), bool(control.buzzer_wired === true), bool(control.buzzer_on === true)).run();
   const safety = await updateSafety(env, cfg, t, before);
   const acked = await applyAcks(env, payload, SAFETY_ID, t);
-  return respond({ok: true, accepted_acks: acked, commands: await pendingCommands(env, SAFETY_ID), config: {smoke_threshold: cfg.smoke_threshold, sound_red: cfg.sound_red}, alarm_level: safety.level, temp_rise: safety.rise, peer: safety.main});
+  return respond({ok: true, accepted_acks: acked, commands: await pendingCommands(env, SAFETY_ID), config: {smoke_threshold: cfg.smoke_threshold, sound_red: cfg.sound_red, noise_buzzer: cfg.noise_buzzer ? 1 : 0}, alarm_level: safety.level, temp_rise: safety.rise, peer: safety.main});
 }
 
 export async function syncPayload(payload, env) {

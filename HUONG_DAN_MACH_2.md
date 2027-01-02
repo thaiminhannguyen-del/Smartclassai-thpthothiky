@@ -10,7 +10,7 @@ Không nối dây giữa hai mạch. Chúng gửi số liệu cho nhau mỗi gi�
 |---|---|---|---|
 | Có lửa | còi kêu liên tục đến khi hết lửa 3 giây | mở cửa (D13) ngay và giữ mở, màn hình hiện `!!! CO CHAY !!!` | báo CHÁY, nhắn Zalo nếu đã bật |
 | Hết lửa | còi im | chờ 30 giây không thấy lửa lại rồi đóng cửa | hết báo cháy |
-| Lớp ồn khoảng 5 giây | 3 tiếng bíp ngắn, nhắc lại sau ít nhất 30 giây | màn hình luân phiên hiện độ ồn | hiện mức ồn |
+| Lớp ồn khoảng 5 giây | còi bíp đều 0,5 giây, nghỉ 1 giây, lặp lại đến khi lớp trật tự hơn | màn hình luân phiên hiện độ ồn | hiện mức ồn |
 | Không khí kém | gửi số đo | màn hình luân phiên hiện không khí | dải báo "mở cửa sổ" và một dòng trong lịch sử cảnh báo |
 
 - Còi kêu tại mạch 2, không cần Wi-Fi. **Mở cửa thì cần cả hai mạch vào cùng một mạng Wi-Fi.**
@@ -30,8 +30,8 @@ Cổng ghi đúng như chữ in trên mạch. Hàng vàng là cổng A, hàng tr
 |---|---|---|---|
 | Chất lượng không khí MQ-135 (OHA0031) | vàng **A1-A0** | A0 | 0–100 %, càng cao càng kém |
 | Cảm biến âm thanh (OHA0025) | vàng **A2-A1** | A1 | 0–100 %, độ ồn |
-| Cảm biến lửa (OHA0047) | trắng **D4-D3** | D3 | có lửa = 1 |
-| Còi báo (OHA0230) | trắng **D6-D5** | D5 | bật/tắt |
+| Cảm biến lửa (OHA0047) | trắng **D4-D3** | D3 | có lửa = 0 (đo trên mạch thật: không lửa = 1) |
+| Còi báo (OHA0230) | trắng **D6-D5** | D5 | PWM 2,5 kHz |
 | Khói/gas MQ-2, **chưa có** | vàng **A3-A2**, để trống | tắt (`None`) | 0–100 % |
 
 Khi có MQ-2: cắm vào cổng A3-A2, đổi `SMOKE_PIN = None` thành `SMOKE_PIN = A2_PIN` rồi nạp lại.
@@ -62,12 +62,14 @@ Thử: cho mạch 2 thấy lửa, cửa phải mở và còi kêu. Sau đó rút
 | Mới bật, MQ đang nóng lên (60 giây) | im (cảm biến lửa vẫn hoạt động) | xanh dương |
 | Bình thường | im | xanh lá |
 | Có lửa | **kêu liên tục** đến khi hết lửa | đỏ |
-| Lớp ồn | 3 tiếng bíp ngắn liền nhau | xanh lá |
+| Lớp ồn | bíp đều mỗi 1,5 giây đến khi trật tự hơn (mạch nghe lớp trong khoảng nghỉ; thôi kêu khi độ ồn thấp hơn ngưỡng 10 %) | xanh lá |
 | Chỉ có khói, hoặc chỉ nhiệt độ tăng nhanh (từ mạch 1) | bíp ngắn mỗi 3 giây | vàng |
 | Khói và nhiệt độ tăng nhanh cùng lúc | kêu dồn dập | đỏ |
 
 Giáo viên đăng nhập, vào **Cảnh báo** để "Tắt còi 2 phút" hoặc "Thử còi 2 giây". Hết 2 phút mà vẫn còn nguy hiểm, hoặc tình hình nặng hơn, còi kêu lại.
-**Đang có lửa thì không tắt còi được từ web.** Giờ hoạt động nhóm có thể dùng "Tắt còi 2 phút", hoặc tăng ngưỡng đèn đỏ độ ồn trong **Cài đặt** (còi nhắc trật tự dùng chung ngưỡng này).
+**Đang có lửa thì không tắt còi được từ web.** Giờ hoạt động nhóm có thể dùng "Tắt còi 2 phút".
+
+**Còi nhắc trật tự** có ô riêng ở trang **Tổng quan** (cần đăng nhập): kéo thanh để chỉnh mức ồn làm còi kêu, hoặc bấm **Tắt (giờ ra chơi)** để tắt hẳn đến khi bật lại. Tắt nhắc ồn không ảnh hưởng còi báo lửa. Mạch vừa khởi động thì mặc định là bật cho đến khi nhận được cài đặt từ web.
 
 ## Chỉnh ngưỡng bằng số đo thật
 
@@ -75,8 +77,8 @@ Ngưỡng có sẵn (khói 40 %, không khí 35 %, ồn 20/40 %) chỉ là đi�
 
 1. MQ mới mua nên cắm điện liên tục khoảng 24–48 giờ trước khi lấy số liệu cho báo cáo.
 2. Ghi số khói khi không khí sạch trong 5 phút, rồi đặt ngưỡng cao hơn số lớn nhất khoảng 15 %. Chỉnh ở web, mục **Cài đặt**.
-3. Thử lửa bằng bật lửa cách cảm biến 30–50 cm, **có giáo viên bên cạnh**, xa giấy và rèm. Nếu lúc bình thường web báo "CÓ LỬA" thì đổi `FLAME_ON_VALUE = 0`.
-4. Bấm "Thử còi". Nếu còi chỉ "tách" một tiếng thì đổi `BUZZER_PWM = True`.
+3. **Bắt buộc thử bằng lửa thật** sau khi nạp: bật lửa cách cảm biến 30–50 cm, có giáo viên bên cạnh, xa giấy và rèm. Serial phải in `Chan lua D3 doi: 1 -> 0`, rồi `Lua: True`. Nếu số ở chân D3 có đổi mà vẫn `Lua: False` thì đổi `FLAME_ON_VALUE = 1`. Nếu số không đổi thì xem lại dây, cổng D4-D3, và vặn biến trở trên module nếu có.
+4. Mở nguồn mạch 2, còi bíp một tiếng ngắn là còn tốt. Còi dùng tín hiệu PWM 2,5 kHz (`BUZZER_HZ`). Không nghe bíp thì xem lại cổng D6-D5.
 
 ## Nói đúng trong báo cáo
 

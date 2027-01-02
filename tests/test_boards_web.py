@@ -55,6 +55,10 @@ try:
         code, res = call('/api/admin/settings', cfg); ck(code == 200, res); sync(a); sync(b)
         for k, v in cfg.items():
             if k in names: ck(names[k][0][names[k][1]] == v, 'mach nhan cai dat %s=%s' % (k, v))
+    for v in (0, 1):
+        code, res = call('/api/admin/settings', {'noise_buzzer': v}); ck(code == 200, res); sync(b); ck(b['NOISE_ON'] is bool(v), 'cong tac nhac trat tu')
+        ck(call('/api/admin/log')[1]['logs'][0]['action'] == 'Còi nhắc trật tự: ' + ('Bật' if v else 'Tắt'), 'nhat ky cong tac')
+    ck(call('/api/admin/settings', {'noise_buzzer': 2})[0] == 400, 'gia tri la')
     # Diem danh: RFID va camera
     code, res = call('/api/admin/attendance-session', {'action': 'start', 'session_id': '11111111-1111-4111-8111-111111111111'}); ck(code == 200, res); sync(a); ck(a['attendance_session'], 'mach 1 biet buoi diem danh dang mo')
     a['camera_sample'](a['CAMERA_LABELS'][0], 97, clock[0])   # mau dau tien sau khi mo phien duoc bo qua co chu dich

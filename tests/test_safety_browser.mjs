@@ -8,6 +8,7 @@ import {readFileSync, readdirSync, existsSync, mkdirSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
 import {DatabaseSync} from 'node:sqlite';
 import worker from '../worker/src/index.js';
+import {createCamera, CAMERA_PATH} from '../netlify/lib/camera.mjs';
 const {chromium} = createRequire(import.meta.url)('playwright');
 const root = new URL('../', import.meta.url), shots = process.argv[2]; if (shots) mkdirSync(shots, {recursive: true});
 const sql = new DatabaseSync(':memory:'); sql.exec('PRAGMA foreign_keys=ON;');
@@ -16,9 +17,11 @@ const DB = {prepare(q) { const stmt = (args = []) => ({bind: (...a) => stmt(a), 
 const TYPES = {html: 'text/html; charset=utf-8', js: 'text/javascript', css: 'text/css', png: 'image/png'};
 const serve = dir => async request => { let p = new URL(request.url).pathname; if (p === '/') p = '/index.html'; if (!/\.\w+$/.test(p)) p += '.html'; const f = new URL(dir + p, root); return existsSync(f) ? new Response(readFileSync(f), {headers: {'content-type': TYPES[p.split('.').pop()] || 'application/octet-stream'}}) : new Response('404', {status: 404}); };
 const env = {DB, ASSETS: {fetch: serve('worker/public')}, ADMIN_PASSWORD: 'TEST_ONLY_PASSWORD', DEVICE_TOKEN: 'TEST_ONLY_TOKEN'};
+const mem = new Map(), cam = createCamera({get: async k => mem.get(k)?.data ?? null, getWithMetadata: async k => mem.get(k) ?? null, set: async (k, data, o) => void mem.set(k, {data, metadata: o.metadata}), setJSON: async (k, data) => void mem.set(k, {data}), delete: async k => void mem.delete(k)},
+  async r => (await (await worker.fetch(new Request(new URL('/api/auth/session', r.url), {headers: {cookie: r.headers.get('cookie') || ''}}), env)).json()).authenticated);
 const listen = handler => new Promise(ok => { const s = http.createServer(async (q, a) => { const parts = []; for await (const c of q) parts.push(c); const r = await handler(new Request(`http://${q.headers.host}${q.url}`, {method: q.method, headers: q.headers, body: parts.length ? Buffer.concat(parts) : undefined}));
   const h = Object.fromEntries(r.headers); delete h['set-cookie']; const c = r.headers.getSetCookie(); if (c.length) h['set-cookie'] = c; a.writeHead(r.status, h); a.end(Buffer.from(await r.arrayBuffer())); }).listen(0, () => ok([s, s.address().port])); });
-const [s1, port] = await listen(r => worker.fetch(r, env)), REAL = `http://localhost:${port}`, [s2, p2] = await listen(serve('preview')), DEMO = `http://localhost:${p2}`;
+const [s1, port] = await listen(r => new URL(r.url).pathname === CAMERA_PATH ? cam(r) : worker.fetch(r, env)), REAL = `http://localhost:${port}`, [s2, p2] = await listen(serve('preview')), DEMO = `http://localhost:${p2}`;
 const browser = await chromium.launch({args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream']}), errors = []; let n = 0; const ck = (x, m) => { assert.ok(x, m); n++; };
 // Mô hình thử: gộp trung bình ảnh rồi lớp Dense có trọng số 0, độ lệch nghiêng hẳn về bao_luc
 const weights = Buffer.from(new Float32Array([0, 0, 0, 0, 0, 0, 0, 6]).buffer), model = {format: 'layers-model', modelTopology: {class_name: 'Sequential', config: {name: 's', layers: [{class_name: 'GlobalAveragePooling2D', config: {name: 'g', batch_input_shape: [null, 224, 224, 3], dtype: 'float32'}}, {class_name: 'Dense', config: {name: 'd', units: 2, activation: 'softmax', use_bias: true}}]}}, weightsManifest: [{paths: ['w.bin'], weights: [{name: 'd/kernel', shape: [3, 2], dtype: 'float32'}, {name: 'd/bias', shape: [2], dtype: 'float32'}]}]};
@@ -37,6 +40,14 @@ const py = spawn('python3', ['-c', `import sys,time\nsys.dont_write_bytecode=Tru
 let out = ''; py.stdout.on('data', x => out += x); py.stderr.on('data', x => out += x); ck(await new Promise(ok => py.on('close', ok)) === 0, out);
 await has(p, 'Đang phát hiện bạo lực.'); await p.locator('#gs-alarm').waitFor(); ck((await p.locator('#gs-alarm').innerText()).includes('Camera báo lúc'), 'trang kêu báo khi camera IP gửi cảnh báo'); await shot(p, 'an-toan-canh-bao'); await tap(p, 'Đã thấy');
 const main = await p.context().newPage(); await main.goto(REAL + '/#home'); await tap(main, 'Xem trang lớp, không đăng nhập'); await main.locator('#v6-safety').waitFor(); ck(await main.locator('#v6-safety-n').innerText() === '1', 'trang lớp hiện băng đỏ'); await main.close();
+// Hình camera: chương trình Python phát ở 127.0.0.1, trang hiện lên; tắt chương trình thì trang nói rõ
+const PY = `import sys,time\nsys.dont_write_bytecode=True\nsys.path.insert(0,${JSON.stringify(fileURLToPath(new URL('ai_training', root)))})\nimport numpy as np,camera_ip_bao_luc as c\nclass K:\n def latest(s):\n  f=np.zeros((1080,1920,3),np.uint8);f[:,:960]=(200,120,40);f[300:800,1200:1600]=(60,180,240);return f,time.time()\n`;
+const far = spawn('python3', ['-c', PY + `w=c.Website("http://127.0.0.1:${port}","TEST_ONLY_PASSWORD");w.login()\nc.RemoteView.IDLE=1\nc.RemoteView(K(),w,lambda:12.3,lambda:True)\ntime.sleep(60)`], {stdio: 'inherit'});
+await p.waitForTimeout(2500); ck(!mem.has('camera/frame'), 'không ai xem thì laptop không gửi hình'); await tap(p, 'Xem hình camera'); await p.locator('#gs-live-img:not([hidden])').waitFor(); ck(await p.evaluate(() => document.querySelector('#gs-live-img').naturalWidth) === 640 && await p.locator('#gs-live-tag').innerText() === 'Nghi có xô xát, kiểm tra ngay', 'xem hình từ máy khác'); await tap(p, 'Ẩn hình');
+for (let i = 0; i < 40 && mem.has('camera/frame'); i++) await p.waitForTimeout(500); ck(!mem.has('camera/frame'), 'ngừng xem thì hình bị xóa khỏi máy chủ'); far.kill();
+await tap(p, 'Xem hình mượt (chỉ trên laptop chạy camera)'); await has(p, 'Chưa thấy chương trình camera trên máy này');
+const live = spawn('python3', ['-c', PY + `c.LocalView.start(K(),${JSON.stringify(REAL)},lambda:12.3,lambda:False)\ntime.sleep(60)`], {stdio: 'inherit'});
+await p.locator('#gs-live-img:not([hidden])').waitFor(); ck(await p.evaluate(() => document.querySelector('#gs-live-img').naturalWidth) === 960 && await p.locator('#gs-live-tag').innerText() === 'Mức nghi ngờ 12%', 'hình camera hiện trên trang'); await shot(p, 'hinh-camera'); live.kill(); await has(p, 'Chưa thấy chương trình camera trên máy này'); await tap(p, 'Ẩn hình');
 // Cấu hình: báo lỗi khi nhập sai, lưu, rồi chương trình camera nhận
 await has(p, 'Chương trình trên laptop chưa nhận cấu hình từ web'); await p.fill('[name=fps]', '99'); await tap(p, 'Lưu cấu hình'); await has(p, 'nhập từ 1 đến 15'); await p.fill('[name=fps]', '4'); await p.fill('[name=threshold]', '70'); await tap(p, 'Lưu cấu hình'); await has(p, 'Đã lưu.');
 ck(JSON.parse(sql.prepare('SELECT config_json c FROM safety_config').get().c).threshold === 70, 'lưu cấu hình từ trang');

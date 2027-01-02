@@ -35,6 +35,13 @@ AI (14/12/2026): PASS 68 assertions tests/test_ai.mjs (SQLite). Browser test wit
 
 02/01/2027 - Chuyen may chu sang Netlify (Functions + SQLite trong Blobs), bo Cloudflare: PASS 34 test_netlify; 133 test_boards_web (hai firmware voi may chu Netlify gia lap); 41 test_two_boards; 10085 test_device; 28 test_device_v6; 52 test_device_board2; 3262 test_worker; 74 test_v6; 90 test_ai; 38 test_board2; 41 test_zalo; 97 test_lms; 43 test_lms_browser; 17 test_safety_browser. Mach YOLO UNO that: NOT TESTED.
 02/01/2027 - Wi-Fi: ngat ket noi cu truoc khi noi lai, in ly do that bai: PASS test_wifi (gia lap). Mach that: NOT TESTED.
+
+02/01/2027 - Sua theo mach that (coi khong keu, lua bao nham): coi PWM 2,5 kHz, co lua = muc 0: PASS 59 test_device_board2; 41 test_two_boards; 133 test_boards_web; 20 test_wifi; 10085 test_device; 28 test_device_v6. Ban sua nay chua nap lai len mach that.
 02/01/2027 - Sua 503: khoa Netlify Blobs chi song 15 phut, nay mo lai kho moi lan dung; PASS 51 test_netlify (co thu khoa het han va yeu cau chen nhau), 133 test_boards_web.
+
+02/01/2027 - Coi nhac trat tu: bip deu den khi lop trat tu hon, chi nghe lop giua cac tieng bip: PASS 65 test_device_board2; 74 test_v6. Mach that: NOT TESTED.
 02/01/2027 - Cau hinh bao luc tren trang Giam sat: PASS 109 test_ai; 18 test_camera_ip (chay tron camera_ip_bao_luc.py voi video va mo hinh gia, doi cau hinh tren web khi dang chay); 22 test_safety_browser; 51 test_netlify; 133 test_boards_web; 3262 test_worker; 74 test_v6; 38 test_board2; 41 test_zalo; 97 test_lms; 43 test_lms_browser. Camera that, laptop Windows that: NOT TESTED.
 02/01/2027 - Thong bao diem danh va bat thuong qua Zalo, Telegram, email: PASS 86 test_notify; 51 test_netlify; 47 test_lms_browser; 3262 test_worker; 74 test_v6; 109 test_ai; 38 test_board2; 97 test_lms; 133 test_boards_web. Gui tin that qua Zalo, Telegram, Gmail: NOT TESTED.
+
+02/01/2027 - Chinh muc on + cong tac coi nhac trat tu tren web: PASS 71 test_device_board2; 142 test_boards_web; 38 test_board2; 74 test_v6; 41 test_two_boards; Chromium. Mach that: NOT TESTED.
+02/01/2027 - Hinh camera IP tren trang Giam sat (qua may chu va truc tiep tren laptop), gop nhanh PR 9: PASS 62 test_netlify; 23 test_camera_ip; 27 test_safety_browser; 142 test_boards_web; 109 test_ai; 86 test_notify; 47 test_lms_browser; 71 test_device_board2; 41 test_two_boards; 10085 test_device; 28 test_device_v6; 20 test_wifi; 3262 test_worker; 74 test_v6; 38 test_board2; 97 test_lms. Camera that, laptop Windows that, Netlify that: NOT TESTED.

@@ -2,7 +2,7 @@
    Chạy mô hình Teachable Machine / Colab (TensorFlow.js) ngay trên trình duyệt:
    - Điểm danh khuôn mặt → POST /api/admin/ai-attendance (nhãn + độ tin cậy)
    - Phát hiện bạo lực    → POST /api/admin/safety/alert (nhãn + độ tin cậy + thời lượng)
-   Không gửi ảnh hay video lên máy chủ. */
+   Webcam của trang: không gửi ảnh lên máy chủ. Camera IP: xem phần "hình camera IP". */
 (() => {
   'use strict';
   const $ = s => document.querySelector(s);
@@ -271,6 +271,54 @@
       !s.camera.working ? ['bad', 'Chương trình đang chạy nhưng không có hình từ camera. Kiểm tra nguồn, Wi-Fi và link RTSP.'] : !s.camera.violence ? ['', 'Đang xem chỗ ngồi. Chưa bật phát hiện bạo lực.'] : ['ok', 'Đang phát hiện bạo lực.' + (s.camera.fps ? ` Tốc độ ${String(s.camera.fps).replace('.', ',')} khung/giây, mức nghi ngờ cao nhất vừa qua ${Math.round(s.camera.peak || 0)}%.` : '')];
     c.className = 'gs-cam ' + k; if (c.textContent !== t) c.textContent = t;
   }
+  /* ---------- hình camera IP ----------
+     'web'  : máy nào đã đăng nhập giáo viên cũng xem được, qua máy chủ, 1 khung/giây, tự dừng sau 5 phút để đỡ tốn hạn mức.
+     'local': lấy thẳng từ chương trình ở 127.0.0.1, mượt, chỉ trên chính laptop ấy. Trình duyệt hỏi quyền ở lần đầu,
+              vì vậy chỉ tự mở lại khi quyền đã được cấp. */
+  const LIVE_URL = 'http://127.0.0.1:8765/frame.jpg', LIVE_KEY = 'scai-live-view';
+  const LIVE_MAX = 5 * 60e3, LIVE_HINT = $('#gs-live-empty').textContent;
+  let live = '', liveGen = 0, liveSrc = '';
+  function liveText(t) { const e = $('#gs-live-empty'); e.hidden = !t; if (e.textContent !== t) e.textContent = t; if (t) { $('#gs-live-img').hidden = true; $('#gs-live-tag').hidden = true; $('.gs-live-wrap').classList.remove('alert'); } }
+  const livePerm = async () => { try { return (await navigator.permissions.query({ name: 'loopback-network' })).state; } catch { return ''; } };
+  const livePull = (signal) => live === 'web' ? fetch('/api/admin/camera/frame', { credentials: 'same-origin', cache: 'no-store', signal }) :
+    fetch(LIVE_URL, { mode: 'cors', credentials: 'omit', cache: 'no-store', targetAddressSpace: 'loopback', signal });
+  async function liveLoop(gen) {
+    const web = live === 'web', began = Date.now();
+    while (live && gen === liveGen) {
+      const t0 = performance.now(); let wait = web ? 1000 : 120;
+      if (web && Date.now() - began > LIVE_MAX) { setLive(''); liveText('Đã tạm dừng sau 5 phút để tiết kiệm hạn mức. Bấm “Xem hình camera” để xem tiếp.'); return; }
+      if (document.hidden || $('#gs-live').hidden || $('#gs-app').hidden) { await new Promise(r => setTimeout(r, 500)); continue; }
+      try {
+        const ctl = new AbortController(), kill = !web && (await livePerm()) === 'prompt' ? 0 : setTimeout(() => ctl.abort(), 10000);
+        let r, blob; try { r = await livePull(ctl.signal); blob = r.status === 200 ? await r.blob() : null; } finally { clearTimeout(kill); }
+        if (!live || gen !== liveGen) return;
+        if (web && r.status === 401) { setLive(''); checkLogin(); return; }
+        if (web && !blob) { liveText(r.status !== 204 ? 'Máy chủ chưa trả được hình, đang thử lại…' : Date.now() - began < 15000 ? 'Đang chờ hình từ laptop trong lớp (khoảng 5 đến 10 giây)…' : 'Chưa nhận được hình. Kiểm tra laptop trong lớp: chương trình camera phải đang chạy, là bản mới nhất, và camera còn tín hiệu.'); wait = 2000; }
+        else if (!blob) { liveText('Chương trình đang chạy nhưng chưa có hình từ camera. Kiểm tra nguồn, Wi-Fi và link RTSP.'); wait = 2000; }
+        else {
+          const img = $('#gs-live-img'), old = liveSrc; liveSrc = URL.createObjectURL(blob); img.src = liveSrc; await img.decode().catch(() => {}); if (old) URL.revokeObjectURL(old);
+          if (!live || gen !== liveGen) return;
+          const lv = r.headers.get('x-level'), al = r.headers.get('x-alert') === '1', tag = $('#gs-live-tag');
+          liveText(''); img.hidden = false; tag.hidden = !lv && !al; tag.className = 'gs-overlay' + (al || lv && +lv >= cfg.threshold ? ' alert' : '');
+          tag.textContent = al ? 'Nghi có xô xát, kiểm tra ngay' : `Mức nghi ngờ ${lv}%`; $('.gs-live-wrap').classList.toggle('alert', al);
+        }
+      } catch {
+        if (!live || gen !== liveGen) return;
+        if (web) { liveText('Mất kết nối máy chủ, đang thử lại…'); await new Promise(r => setTimeout(r, 3000)); continue; }
+        liveText(await livePerm() === 'denied' ? 'Trình duyệt đang chặn. Bấm biểu tượng bên trái địa chỉ web, cho phép kết nối với ứng dụng trên thiết bị này, rồi tải lại trang.' :
+          'Chưa thấy chương trình camera trên máy này. Mở chay_giam_sat.bat trên laptop này. Nếu đã mở mà vẫn không có hình, hãy tải lại chương trình mới theo hướng dẫn ở dưới và dùng Chrome hoặc Edge.'); wait = 3000;
+      }
+      await new Promise(r => setTimeout(r, Math.max(20, wait - (performance.now() - t0))));
+    }
+  }
+  function setLive(how) {
+    const on = !!how; live = how; const gen = ++liveGen; $('#gs-live-on').hidden = $('#gs-live-local').hidden = on; $('#gs-live-off').hidden = !on;
+    try { localStorage.setItem(LIVE_KEY, how === 'local' ? '1' : ''); } catch {}
+    if (on && DEMO) { liveText('Bản demo không nối với camera thật nên không có hình.'); return; }
+    liveText(on ? 'Đang kết nối…' : LIVE_HINT);
+    if (on) liveLoop(gen);
+  }
+
   /* ---------- cấu hình ---------- */
   const cfgForm = $('#gs-cfg');
   function fillCfg(c) { for (const k of ['threshold', 'hold_s', 'fps', 'cooldown_s']) cfgForm.elements[k].value = c[k]; cfgForm.elements.ratio.value = Math.round(c.ratio * 100); cfgForm.elements.wide.value = c.wide ? '1' : '0'; }
@@ -355,6 +403,8 @@
   const SITE = location.protocol === 'https:' && !DEMO ? location.origin : 'https://smartclassai-thpthothiky.netlify.app';
   $('#gs-get').textContent = ['cd D:\\SCAI', ...['camera_ip_bao_luc.py', 'chay_giam_sat.bat'].map(f => `Invoke-WebRequest ${SITE}/tai-ve/${f} -OutFile ${f}`)].join('\n');
   document.querySelectorAll('[data-copy]').forEach(b => b.addEventListener('click', async () => { try { await navigator.clipboard.writeText($('#' + b.dataset.copy).textContent); log('Đã chép lệnh'); b.textContent = 'Đã chép'; } catch { b.textContent = 'Hãy chọn và chép bằng tay'; } }));
+  $('#gs-live-on').addEventListener('click', () => setLive('web')); $('#gs-live-local').addEventListener('click', () => setLive('local')); $('#gs-live-off').addEventListener('click', () => setLive(''));
+  if (!DEMO && localStorage.getItem(LIVE_KEY)) livePerm().then(s => { if (s === 'granted') setLive('local'); });
   cfgForm.addEventListener('submit', saveCfg);
   cfgForm.addEventListener('input', () => { cfgDirty = true; $('#gs-cfg-msg').textContent = 'Có thay đổi chưa lưu.'; });
   $('#gs-cfg-reset').addEventListener('click', () => { fillCfg(CFG_DEFAULT); cfgDirty = true; $('#gs-cfg-msg').textContent = 'Đã điền mặc định, bấm Lưu để áp dụng.'; });

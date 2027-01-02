@@ -3,8 +3,8 @@
 
 Đọc luồng video của camera IP bằng OpenCV, chạy mô hình bao_luc / binh_thuong
 (từ notebook Colab hoặc Teachable Machine ▸ Export ▸ Tensorflow ▸ Keras),
-và khi nghi có xô xát thì kêu bíp + gửi cảnh báo lên website (chỉ gửi nhãn + độ tin cậy,
-KHÔNG gửi, KHÔNG lưu hình ảnh).
+và khi nghi có xô xát thì kêu bíp + gửi cảnh báo lên website (nhãn + độ tin cậy).
+Hình chỉ được gửi lên web khi có giáo viên đã đăng nhập đang bấm xem; không lưu lại. Tắt hẳn bằng --no-remote-view.
 
 Cài đặt (1 lần, Python 3.10–3.12):
     pip install tensorflow tf_keras opencv-python
@@ -206,6 +206,112 @@ class Camera:
             return (None, 0.0) if self.frame is None else (self.frame, self.stamp)
 
 
+# --------------------------------------------------------------------------- hình cho trang Giám sát
+def to_jpeg(frame, width, quality) -> bytes:
+    import cv2
+    h, w = frame.shape[:2]
+    if w > width:
+        frame = cv2.resize(frame, (width, h * width // w), interpolation=cv2.INTER_AREA)
+    ok, jpg = cv2.imencode(".jpg", frame, [cv2.IMWRITE_JPEG_QUALITY, quality])
+    return jpg.tobytes() if ok else b""
+
+
+class RemoteView:
+    """Cho máy khác đã đăng nhập giáo viên xem hình. Cứ 5 giây hỏi web một lần có ai đang xem không;
+    chỉ khi có người xem mới gửi hình nhỏ, mỗi giây một khung. Web chỉ giữ khung mới nhất."""
+
+    IDLE, LIVE = 5.0, 1.0
+
+    def __init__(self, cam, web, level=None, alerting=None):
+        self.cam, self.web, self.level, self.alerting = cam, web, level, alerting
+        threading.Thread(target=self._run, daemon=True).start()
+
+    def _run(self):
+        watch, clear = False, True  # lần đầu: xóa khung còn sót nếu lần trước bị tắt đột ngột
+        while True:
+            t0 = time.time()
+            wait = self.IDLE
+            try:
+                frame, stamp = self.cam.latest()
+                fresh = watch and frame is not None and t0 - stamp < 3
+                jpg = to_jpeg(frame, 640, 60) if fresh else b""
+                now_watch = self.web.send_frame(jpg, round(self.level()) if self.level else "", bool(self.alerting and self.alerting()), clear)
+                if now_watch != watch:
+                    print("● Có giáo viên đang xem hình camera trên web" if now_watch else "○ Không còn ai xem hình trên web, đã ngừng gửi")
+                clear, watch = watch and not now_watch, now_watch
+                wait = 0.2 if clear else self.LIVE if watch else self.IDLE
+            except Exception as e:  # mất mạng, hết phiên đăng nhập (luồng báo trạng thái sẽ đăng nhập lại)
+                if watch:
+                    print("⚠ Chưa gửi được hình lên web:", e)
+                watch, clear, wait = False, True, 15.0
+            time.sleep(max(0.05, wait - (time.time() - t0)))
+
+
+class LocalView:
+    """Đưa hình camera lên trang Giám sát mở trên CHÍNH laptop này: http://127.0.0.1:8765/frame.jpg
+    Chỉ nghe ở 127.0.0.1 nên máy khác không xem được, hình không đi qua Internet và không lưu lại.
+    Chỉ nhận yêu cầu từ địa chỉ web đang dùng (--web); trang khác mở trên máy này bị từ chối."""
+
+    PORT = 8765
+
+    def __init__(self, cam, site: str, level=None, alerting=None, port=PORT):
+        from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+        origin = "/".join(site.split("/")[:3]).lower()
+
+        class Handler(BaseHTTPRequestHandler):
+            protocol_version = "HTTP/1.1"
+            timeout = 30
+
+            def do_GET(self):
+                host = (self.headers.get("host") or "").lower()
+                if (self.headers.get("origin") or "").lower() != origin or host not in (f"127.0.0.1:{port}", f"localhost:{port}"):
+                    return self.reply(403, b"", False)
+                if self.path.split("?")[0] != "/frame.jpg":
+                    return self.reply(404, b"")
+                frame, stamp = cam.latest()
+                if frame is None or time.time() - stamp > 3:
+                    return self.reply(503, b"")
+                jpg = to_jpeg(frame, 960, 75)
+                self.reply(200 if jpg else 503, jpg)
+
+            def reply(self, code, body, cors=True):
+                try:
+                    self.send_response(code)
+                    if cors:
+                        self.send_header("access-control-allow-origin", origin)
+                        self.send_header("access-control-expose-headers", "x-level, x-alert")
+                        self.send_header("x-level", str(round(level())) if level else "")
+                        self.send_header("x-alert", "1" if alerting and alerting() else "0")
+                    self.send_header("vary", "origin")
+                    self.send_header("cache-control", "no-store")
+                    self.send_header("content-type", "image/jpeg")
+                    self.send_header("content-length", str(len(body)))
+                    self.end_headers()
+                    self.wfile.write(body)
+                except OSError:  # trang web vừa đóng
+                    self.close_connection = True
+
+            def log_message(self, *a):
+                pass
+
+        class Server(ThreadingHTTPServer):
+            daemon_threads = True
+            allow_reuse_address = os.name != "nt"  # trên Windows, bật cờ này cho phép hai chương trình chiếm chung cổng
+
+        self.server = Server(("127.0.0.1", port), Handler)
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+
+    @classmethod
+    def start(cls, *args, **kw):
+        """Không mở được cổng thì vẫn giám sát bình thường, chỉ thiếu hình trên web."""
+        try:
+            view = cls(*args, **kw)
+            print("✓ Xem hình camera ở trang Giám sát trên chính laptop này")
+            return view
+        except OSError as e:
+            print(f"⚠ Trang web sẽ không có hình camera (cổng {cls.PORT} đang bận, có thể chương trình đã mở sẵn): {e}")
+
+
 # --------------------------------------------------------------------------- cấu hình
 class LiveConfig:
     """Thông số đang dùng. Trang Giám sát trên web đổi thì chương trình đổi theo, không cần chạy lại."""
@@ -289,6 +395,14 @@ class Website:
         return None
 
 
+    def send_frame(self, jpg: bytes, level, alert: bool, clear: bool) -> bool:
+        """Gửi một khung hình (hoặc rỗng để hỏi thăm). Trả về True nếu đang có người xem."""
+        q = f"?level={level}&alert={int(alert)}&clear={int(clear)}"
+        req = urllib.request.Request(self.base + "/api/admin/camera/frame" + q, data=jpg, method="POST", headers={
+            "content-type": "image/jpeg", "origin": self.base, "user-agent": "SCAI-camera-ip/1.0", "cookie": "lhtm_session=" + self.session})
+        with urllib.request.urlopen(req, timeout=10) as r:
+            return json.loads(r.read().decode()).get("watch") is True
+
     def start_heartbeat(self, working, violence=True, config=None, stats=None):
         """Mỗi 30 giây báo web là chương trình còn chạy và nhận cấu hình mới.
         working() = camera có hình và AI đang xử lý; stats() = {"fps", "peak"}."""
@@ -360,6 +474,7 @@ def main(argv=None):
     ap.add_argument("--local-config", action="store_true", help="có --web nhưng vẫn dùng thông số dòng lệnh, không lấy cấu hình trên web")
     ap.add_argument("--alert-labels", default="bao_luc", help="nhãn gây cảnh báo, cách nhau dấu phẩy")
     ap.add_argument("--fps", type=float, default=5, help="số khung AI xử lý mỗi giây (mặc định 5)")
+    ap.add_argument("--no-remote-view", action="store_true", help="không bao giờ gửi hình lên web; chỉ xem được trên laptop này")
     ap.add_argument("--show", action="store_true", help="hiện cửa sổ xem camera (nhấn q để thoát)")
     args = ap.parse_args(argv)
 
@@ -386,6 +501,11 @@ def main(argv=None):
 
     import cv2
     last_stamp, shown_until = 0.0, 0.0
+    if web:
+        alerting = lambda: time.time() < shown_until
+        LocalView.start(cam, args.web, det.level, alerting)
+        if not args.no_remote_view:
+            RemoteView(cam, web, det.level, alerting)
     n, t_fps = 0, time.time()
     try:
         while True:
