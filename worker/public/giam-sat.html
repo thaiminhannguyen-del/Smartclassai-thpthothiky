@@ -7,12 +7,12 @@
   <meta name="theme-color" content="#0a1433">
   <title>Giám sát an toàn | SMART CLASS AI</title>
   <link rel="icon" type="image/png" href="./icons/favicon-scai-v2.png">
-  <link rel="stylesheet" href="./giam-sat.css?v=ai3">
+  <link rel="stylesheet" href="./giam-sat.css?v=ai4">
   <script>try{const t=localStorage.getItem('scai-theme');if(t)document.documentElement.dataset.theme=t}catch{}</script>
   <!-- TensorFlow.js: mô hình chạy NGAY TRÊN MÁY NÀY, ảnh camera không gửi lên Internet. -->
   <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/dist/tf.min.js" defer></script>
-  <script src="./giam-sat-logic.js?v=ai3" defer></script>
-  <script src="./giam-sat.js?v=ai3" defer></script>
+  <script src="./giam-sat-logic.js?v=ai4" defer></script>
+  <script src="./giam-sat.js?v=ai4" defer></script>
 </head>
 <body>
   <header class="gs-top"><div>
@@ -51,12 +51,21 @@
           <div><h3>Cửa lớp: Camera AI OhStem</h3><p class="gs-small">Nhận diện khuôn mặt để điểm danh</p><p id="gs-door" class="gs-cam" role="status">Đang kiểm tra…</p></div>
           <div><h3>Trong lớp: camera IP</h3><p class="gs-small">Phát hiện bạo lực và xem chỗ ngồi</p><p id="gs-cam" class="gs-cam" role="status">Đang kiểm tra…</p></div>
         </div>
-        <details><summary>Cách nối camera trong lớp</summary>
+        <details id="gs-guide" data-only="violence"><summary>Cách nối camera phát hiện bạo lực với web</summary>
+          <ol class="gs-steps">
+            <li>Trên laptop đã chạy được camera, mở <b>PowerShell</b>, dán khối lệnh này để tải chương trình mới nhất vào <code>D:\SCAI</code> (chỉ làm lần đầu):<pre id="gs-get"></pre><button type="button" class="gs-btn gs-btn-ghost" data-copy="gs-get">Chép lệnh tải</button></li>
+            <li>Mở thư mục <code>D:\SCAI</code>, bấm đúp <b>chay_giam_sat.bat</b>. Lần đầu chương trình hỏi link RTSP của camera và nhớ link đó trên laptop.</li>
+            <li>Gõ <b>mật khẩu quản trị</b> của web này khi được hỏi. Chữ không hiện lên lúc gõ là bình thường.</li>
+            <li>Chờ khoảng 30 giây. Ô <b>Trong lớp: camera IP</b> ở trên chuyển sang “Đang phát hiện bạo lực” là đã nối xong.</li>
+          </ol>
+          <p class="gs-small">Thư mục mô hình phải tên <code>out_bao_luc</code>, nằm trong <code>D:\SCAI</code>. Laptop phải bật và cùng mạng Wi-Fi với camera suốt buổi học. Link camera có mật khẩu, không dán lên trang này. Muốn đổi camera thì xóa tệp <code>link_camera.txt</code> rồi chạy lại.</p>
+        </details>
+        <details data-only="seats"><summary>Cách nối camera xem chỗ ngồi</summary>
           <ol class="gs-steps">
             <li>Đặt camera cao, phía trước lớp, thấy hết các bàn. Bật <b>RTSP</b> trong ứng dụng của camera và lấy link xem. Laptop và camera dùng chung mạng Wi-Fi.</li>
             <li>Trên laptop, cài Python rồi chạy: <pre>pip install tensorflow tf_keras opencv-python ultralytics</pre></li>
             <li>Mở thư mục <code>ai_training</code>, vẽ ô chỗ ngồi cho từng em (chỉ làm một lần):<pre id="gs-cmd1"></pre></li>
-            <li>Mỗi buổi học, mở phiên điểm danh rồi chạy:<pre id="gs-cmd"></pre><button type="button" class="gs-btn gs-btn-ghost" id="gs-copy">Chép lệnh</button></li>
+            <li>Mỗi buổi học, mở phiên điểm danh rồi chạy:<pre id="gs-cmd"></pre><button type="button" class="gs-btn gs-btn-ghost" data-copy="gs-cmd">Chép lệnh</button></li>
           </ol>
           <p class="gs-small">Thay phần trong ngoặc nhọn. Chưa huấn luyện mô hình bạo lực thì bỏ phần --model, camera vẫn xem được chỗ ngồi. Link camera có mật khẩu, chỉ gõ trên laptop và không dán lên trang này.</p>
         </details>
@@ -69,6 +78,22 @@
         <ul class="gs-key"><li class="ok">Đã qua cửa, đang ngồi</li><li class="warn">Có người ngồi, chưa qua cửa</li><li class="away">Đã qua cửa, chỗ trống</li><li>Chỗ trống, chưa qua cửa</li></ul>
         <div id="gs-check"></div>
         <p class="gs-small">Camera trong lớp chỉ biết ô nào có người, không biết người đó là ai. Em ngồi nhầm chỗ sẽ bị ghi theo tên của ô, nên hãy kiểm tra các ô màu vàng.</p>
+      </section>
+
+      <section class="gs-card" data-only="violence">
+        <h2>Cấu hình phát hiện bạo lực</h2>
+        <p id="gs-cfg-state" class="gs-cam" role="status">Đang tải cấu hình…</p>
+        <form id="gs-cfg" class="gs-stack" novalidate>
+          <div class="gs-cfg">
+            <label class="gs-field">Ngưỡng coi là bạo lực (%)<input name="threshold" type="number" inputmode="decimal" min="50" max="99" step="1" required><small class="gs-small">Thấp hơn thì nhạy hơn, nhưng dễ báo nhầm.</small></label>
+            <label class="gs-field">Thời gian theo dõi (giây)<input name="hold_s" type="number" inputmode="decimal" min="0.5" max="10" step="0.5" required><small class="gs-small">Ngắn hơn thì báo nhanh hơn.</small></label>
+            <label class="gs-field">Số khung vượt ngưỡng (%)<input name="ratio" type="number" inputmode="decimal" min="30" max="100" step="5" required><small class="gs-small">Bao nhiêu phần khung hình phải vượt ngưỡng mới báo.</small></label>
+            <label class="gs-field">Tốc độ AI (FPS, khung/giây)<input name="fps" type="number" inputmode="decimal" min="1" max="15" step="1" required><small class="gs-small" id="gs-cfg-fps">Cao hơn thì laptop nóng và nặng hơn.</small></label>
+            <label class="gs-field">Nghỉ giữa hai cảnh báo (giây)<input name="cooldown_s" type="number" inputmode="decimal" min="30" max="600" step="10" required><small class="gs-small">Tối thiểu 30 giây.</small></label>
+            <label class="gs-field">Vùng quan sát<select name="wide"><option value="1">Cả phòng: trái, giữa, phải</option><option value="0">Chỉ giữa hình</option></select><small class="gs-small">Cả phòng ít bỏ sót hơn, nhưng AI chạy chậm hơn.</small></label>
+          </div>
+          <div class="gs-row"><button type="submit" class="gs-btn">Lưu cấu hình</button><button type="button" id="gs-cfg-reset" class="gs-btn gs-btn-ghost">Điền lại mặc định</button><span id="gs-cfg-msg" class="gs-small" role="status"></span></div>
+        </form>
       </section>
 
       <div class="gs-grid">
@@ -125,8 +150,8 @@
             <button type="button" id="gs-load" class="gs-btn">Tải mô hình</button>
             <span id="gs-model-status" class="gs-small" role="status">Chưa tải</span>
           </div>
-          <label class="gs-field">Ngưỡng tin cậy (%)<input id="gs-threshold" type="number" min="50" max="100" step="1"><small class="gs-small" id="gs-threshold-note"></small></label>
-          <label class="gs-field">Giữ ổn định (giây)<input id="gs-hold" type="number" min="0.5" max="10" step="0.5"></label>
+          <label class="gs-field" data-only="attendance">Ngưỡng tin cậy (%)<input id="gs-threshold" type="number" min="50" max="100" step="1"><small class="gs-small" id="gs-threshold-note"></small></label>
+          <label class="gs-field" data-only="attendance">Giữ ổn định (giây)<input id="gs-hold" type="number" min="0.5" max="10" step="0.5"></label>
           <label class="gs-field" id="gs-alert-labels-wrap" hidden>Nhãn gây cảnh báo, cách nhau bởi dấu phẩy
             <input id="gs-alert-labels" type="text" placeholder="bao_luc" autocapitalize="none">
           </label>

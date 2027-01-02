@@ -16,5 +16,5 @@ export async function netlify(vars = VARS) {
   const {port} = await blobs.start();
   const store = getStore({name: 'scai-db', siteID: 'site', token: 'test', edgeURL: `http://127.0.0.1:${port}`, uncachedEdgeURL: `http://127.0.0.1:${port}`, consistency: 'strong'});
   // Mỗi lần gọi instance() = một tiến trình Functions khác, không chung bộ nhớ đệm
-  return {store, migrations, instance: () => createServer({store, migrations, vars: () => vars}), stop: () => blobs.stop()};
+  return {store, migrations, url: `http://127.0.0.1:${port}`, instance: () => createServer({store, migrations, vars: () => vars}), stop: () => blobs.stop()};
 }

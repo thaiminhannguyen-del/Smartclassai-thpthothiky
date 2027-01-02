@@ -15,10 +15,11 @@ export function createDatabase(store, migrations) {
   let cache = null, backedUp = '';   // cache = {etag, bytes} của lần đọc/ghi gần nhất trong tiến trình này
 
   async function load() {
-    const got = await store.getWithMetadata(KEY, {type: 'arrayBuffer', etag: cache?.etag});
+    // Giữ bản đang có vào biến riêng: yêu cầu khác có thể đổi "cache" trong lúc chờ mạng
+    const had = cache, got = await store.getWithMetadata(KEY, {type: 'arrayBuffer', etag: had?.etag});
     if (!got) return cache = null;
-    if (!cache || got.etag !== cache.etag) cache = {etag: got.etag, bytes: gunzipSync(Buffer.from(got.data))};
-    return cache;
+    if (got.data) return cache = {etag: got.etag, bytes: gunzipSync(Buffer.from(got.data))};
+    return had;   // "không đổi": không so etag, vì máy chủ có thể trả etag ở dạng khác (W/"...")
   }
   function open(base) {
     const file = join(tmpdir(), `scai-${randomUUID()}.sqlite`);

@@ -62,6 +62,26 @@ ck((await check.DB.prepare('SELECT last_ok FROM zalo_links').first()).last_ok > 
 ck(!(await call(Z[0], '/api/device/sync', one(), K)).body.idle, 'đang báo cháy: gửi nhanh');
 await z.stop();
 
+// Khóa Blobs đổi theo từng lần gọi: tiến trình chạy lâu phải dùng khóa mới, không giữ khóa của lần gọi đầu
+const http = await import('node:http'), fn = (await import('../netlify/functions/api.mjs')).default, t = await netlify();
+let token = 'khoa-1'; const gate = http.createServer(async (q, a) => {
+  if (q.headers.authorization !== `Bearer ${token}`) { a.writeHead(401).end(); return; }
+  const b = []; for await (const c of q) b.push(c);
+  const r = await real(t.url + q.url, {method: q.method, headers: {...Object.fromEntries(Object.entries(q.headers).filter(([k]) => /^(if-|content-type|x-amz|netlify)/.test(k))), authorization: 'Bearer test'}, body: b.length ? Buffer.concat(b) : undefined});
+  a.writeHead(r.status, {...(r.headers.get('etag') && {etag: r.headers.get('etag')})}).end(Buffer.from(await r.arrayBuffer()));
+}); await new Promise(r => gate.listen(0, '127.0.0.1', r));
+const edge = `http://127.0.0.1:${gate.address().port}`, grant = k => { token = k; process.env.NETLIFY_BLOBS_CONTEXT = Buffer.from(JSON.stringify({edgeURL: edge, uncachedEdgeURL: edge, siteID: 'site', token: k})).toString('base64'); };
+globalThis.Netlify = {env: {get: k => VARS[k] ?? process.env[k]}};
+const P = {...K, ctx: {deploy: {context: 'production'}}};
+grant('khoa-1'); ck((await call(fn, '/api/device/sync', one(), P)).status === 200, 'khóa đầu');
+grant('khoa-2'); const again = await call(fn, '/api/device/sync', two(), P); ck(again.status === 200 && again.body.peer.temperature === 28, 'khóa mới sau khi khóa cũ hết hạn: ' + again.status);
+gate.close(); await t.stop();
+
+// Nhiều yêu cầu đọc và ghi chen nhau trong CÙNG tiến trình (bộ nhớ đệm đổi giữa chừng)
+const m = await netlify(), M = m.instance(); await call(M, '/api/device/sync', one(), K);
+for (let i = 0; i < 15; i++) { const r = await Promise.all([call(M, '/api/device/sync', one(), K), call(M, '/api/device/sync', two(), K), ...Array.from({length: 6}, () => call(M, '/api/public/status'))]); ck(r.every(x => x.status === 200), 'chen nhau: ' + r.map(x => x.status)); }
+await m.stop();
+
 // Không còn địa chỉ Cloudflare trong mạch và web; firmware trỏ đúng site
 const root = p => new URL('../' + p, import.meta.url);
 for (const f of ['ohstem/main.py', 'ohstem/main_mach_2.py', 'ohstem/device_config_example.py']) { const s = readFileSync(root(f), 'utf8'); ck(!/workers\.dev|WORKER_URL/i.test(s) && s.includes(`WEB_URL = '${H}'`), f); }
