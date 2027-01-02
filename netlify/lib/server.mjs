@@ -1,6 +1,7 @@
 // Chạy mã máy chủ (worker/src) trên Netlify Functions: nối cơ sở dữ liệu, địa chỉ IP và biến môi trường.
 import worker from '../../worker/src/index.js';
 import {createDatabase, Conflict} from './store.mjs';
+import {createCamera, CAMERA_PATH} from './camera.mjs';
 
 const VIEW_MS = 60e3, MARK_MS = 20e3, TRIES = 8, VIEWER = 'viewer';
 const VIEW_PATHS = new Set(['/api/public/status', '/api/admin/status', '/api/admin/safety']);
@@ -17,6 +18,15 @@ export function createServer({store, migrations, vars}) {
   };
   const watched = async () => { try { return Date.now() - ((await store.get(VIEWER, {type: 'json'}))?.t || 0) < VIEW_MS; } catch { return true; } };
 
+  const camera = createCamera(store, async request => {
+    const s = await db.session();
+    try {
+      const env = {...vars(), ASSETS: {fetch: async () => json({}, 404)}, DB: s.DB};
+      const r = await worker.fetch(new Request(new URL('/api/auth/session', request.url), {headers: {cookie: request.headers.get('cookie') || ''}}), env, {waitUntil() {}});
+      return r.status === 200 && (await r.json()).authenticated === true;
+    } finally { s.close(); }
+  });
+
   async function health(v) {
     const out = {ok: false, admin_password: !!v.ADMIN_PASSWORD, device_token: !!v.DEVICE_TOKEN, database: false};
     try { const s = await db.session(); try { await s.DB.prepare('SELECT COUNT(*) AS n FROM telemetry').first(); await s.commit(); out.database = true; } finally { s.close(); } }
@@ -29,6 +39,7 @@ export function createServer({store, migrations, vars}) {
     const v = vars(), path = new URL(request.url).pathname;
     if (path === '/api/health') return health(v);
     if (!v.ADMIN_PASSWORD || !v.DEVICE_TOKEN) return json({ok: false, error: 'Chưa đặt ADMIN_PASSWORD và DEVICE_TOKEN trên Netlify'}, 503);
+    if (path === CAMERA_PATH) try { return await camera(request); } catch (e) { console.error('camera', e); return json({ok: false, error: 'Chưa xử lý được hình camera'}, 503); }
     const headers = new Headers(request.headers);
     // Mã máy chủ đọc IP ở tiêu đề này để chặn dò mật khẩu; luôn ghi đè giá trị người gửi tự đặt
     headers.set('cf-connecting-ip', context.ip || 'unknown');

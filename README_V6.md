@@ -133,6 +133,7 @@ Ai nhận tin gì và cách cài từng kênh: xem [HUONG_DAN_THONG_BAO.md](HUON
 - Hai camera: **Camera AI OhStem ở cửa** điểm danh khuôn mặt như cũ (không đổi firmware hay chân nối); **camera IP trong lớp** phát hiện bạo lực và xem chỗ ngồi.
 - Laptop chạy `ai_training/camera_ip_lop_hoc.py` cho camera trong lớp: gửi cảnh báo, sơ đồ chỗ ngồi và báo còn chạy mỗi 30 giây (migration `0008_safety_camera.sql`, API `GET/POST /api/admin/seats`, `POST /api/admin/safety/heartbeat`).
 - Mục **Vị trí trong lớp** đối chiếu người qua cửa với ô có người ngồi. Camera chỉ biết ô có người, không biết là ai. Ô có người ngồi ổn định 10 giây vẫn được ghi có mặt theo tên của ô.
+- **Hình camera trong lớp:** **Xem hình camera** dùng được ở mọi máy đã đăng nhập giáo viên. Chỉ khi có người xem, laptop mới gửi hình 640 px mỗi giây một khung qua `/api/admin/camera/frame`; máy chủ giữ một khung mới nhất trong Blobs rồi xóa, trang tự dừng sau 5 phút. **Xem hình mượt** lấy thẳng từ `http://127.0.0.1:8765` trên chính laptop (Chrome/Edge hỏi quyền lần đầu), không qua Internet. Thêm `--no-remote-view` để không bao giờ gửi hình lên web.
 - **Thử cảnh báo** phát chuỗi điểm số giả qua đúng bộ lọc để kiểm tra chuông và màn hình; trên web thật không ghi vào lịch sử.
 - Chưa kèm mô hình: nhóm phải huấn luyện rồi đặt vào `worker/public/models/bao-luc/` hoặc dán link Teachable Machine.
 - Luôn để trang hiện trên màn hình; trình duyệt chạy chậm hoặc dừng khi trang bị ẩn.

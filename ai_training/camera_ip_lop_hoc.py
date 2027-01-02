@@ -222,6 +222,7 @@ def main(argv=None):
     ap.add_argument("--local-config", action="store_true", help="không lấy cấu hình bạo lực từ trang Giám sát")
     ap.add_argument("--alert-labels", default="bao_luc")
     ap.add_argument("--web", help="địa chỉ website https://…")
+    ap.add_argument("--no-remote-view", action="store_true", help="không bao giờ gửi hình lên web")
     ap.add_argument("--show", action="store_true", help="hiện cửa sổ xem (q: thoát)")
     args = ap.parse_args(argv)
 
@@ -262,6 +263,11 @@ def main(argv=None):
     session_id, sent, roster, last_poll = None, set(), {}, 0.0
     last_seat_t, last_print, alarm_until = 0.0, 0.0, 0.0
     taken, persons = set(), []
+    if site:
+        level, alerting = vio.level if vio else None, lambda: time.time() < alarm_until
+        base.LocalView.start(cam, args.web, level, alerting)
+        if not args.no_remote_view:
+            base.RemoteView(cam, site, level, alerting)
     try:
         while True:
             t = time.time()

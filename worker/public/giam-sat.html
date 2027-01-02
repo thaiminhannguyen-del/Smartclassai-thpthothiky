@@ -7,12 +7,12 @@
   <meta name="theme-color" content="#0a1433">
   <title>Giám sát an toàn | SMART CLASS AI</title>
   <link rel="icon" type="image/png" href="./icons/favicon-scai-v2.png">
-  <link rel="stylesheet" href="./giam-sat.css?v=ai4">
+  <link rel="stylesheet" href="./giam-sat.css?v=ai5">
   <script>try{const t=localStorage.getItem('scai-theme');if(t)document.documentElement.dataset.theme=t}catch{}</script>
-  <!-- TensorFlow.js: mô hình chạy NGAY TRÊN MÁY NÀY, ảnh camera không gửi lên Internet. -->
+  <!-- TensorFlow.js: webcam của trang được xử lý ngay trên máy này, không gửi lên Internet. -->
   <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/dist/tf.min.js" defer></script>
-  <script src="./giam-sat-logic.js?v=ai4" defer></script>
-  <script src="./giam-sat.js?v=ai4" defer></script>
+  <script src="./giam-sat-logic.js?v=ai5" defer></script>
+  <script src="./giam-sat.js?v=ai5" defer></script>
 </head>
 <body>
   <header class="gs-top"><div>
@@ -39,6 +39,17 @@
         <button type="button" class="gs-tab" data-mode="attendance">Webcam dự phòng</button>
       </div>
 
+      <section class="gs-card" data-only="violence seats" id="gs-live">
+        <h2>Hình camera trong lớp</h2>
+        <div class="gs-video-wrap gs-live-wrap">
+          <img id="gs-live-img" alt="Hình trực tiếp từ camera IP trong lớp" hidden>
+          <div id="gs-live-tag" class="gs-overlay" hidden></div>
+          <p id="gs-live-empty" class="gs-empty" role="status">Bấm “Xem hình camera”. Laptop trong lớp phải đang chạy chương trình camera.</p>
+        </div>
+        <div class="gs-row"><button type="button" id="gs-live-on" class="gs-btn">Xem hình camera</button><button type="button" id="gs-live-local" class="gs-btn gs-btn-ghost">Xem hình mượt (chỉ trên laptop chạy camera)</button><button type="button" id="gs-live-off" class="gs-btn gs-btn-ghost" hidden>Ẩn hình</button></div>
+        <p class="gs-small">Chỉ giáo viên đã đăng nhập xem được. Khi bấm xem, hình đi qua Internet, mỗi giây một khung, và tự dừng sau 5 phút. Hệ thống chỉ giữ khung mới nhất, không ghi lại. “Xem hình mượt” lấy hình ngay trong laptop, không qua Internet.</p>
+      </section>
+
       <section class="gs-nums" data-only="violence" aria-label="50 cảnh báo gần nhất">
         <div class="wait"><b id="gs-n-open">0</b>chưa kiểm tra</div>
         <div><b id="gs-n-ok">0</b>đúng, đã xử lý</div>
@@ -53,10 +64,11 @@
         </div>
         <details id="gs-guide" data-only="violence"><summary>Cách nối camera phát hiện bạo lực với web</summary>
           <ol class="gs-steps">
-            <li>Trên laptop đã chạy được camera, mở <b>PowerShell</b>, dán khối lệnh này để tải chương trình mới nhất vào <code>D:\SCAI</code> (chỉ làm lần đầu):<pre id="gs-get"></pre><button type="button" class="gs-btn gs-btn-ghost" data-copy="gs-get">Chép lệnh tải</button></li>
+            <li>Trên laptop đã chạy được camera, mở <b>PowerShell</b>, dán khối lệnh này để tải chương trình mới nhất vào <code>D:\SCAI</code> (làm lần đầu, và làm lại khi web có chức năng mới):<pre id="gs-get"></pre><button type="button" class="gs-btn gs-btn-ghost" data-copy="gs-get">Chép lệnh tải</button></li>
             <li>Mở thư mục <code>D:\SCAI</code>, bấm đúp <b>chay_giam_sat.bat</b>. Lần đầu chương trình hỏi link RTSP của camera và nhớ link đó trên laptop.</li>
             <li>Gõ <b>mật khẩu quản trị</b> của web này khi được hỏi. Chữ không hiện lên lúc gõ là bình thường.</li>
             <li>Chờ khoảng 30 giây. Ô <b>Trong lớp: camera IP</b> ở trên chuyển sang “Đang phát hiện bạo lực” là đã nối xong.</li>
+            <li>Bấm <b>Xem hình camera</b> ở máy nào cũng được. Nếu chọn <b>Xem hình mượt</b> trên laptop, trình duyệt sẽ hỏi quyền kết nối với ứng dụng trên máy, chọn <b>Cho phép</b>. Dùng Chrome hoặc Edge.</li>
           </ol>
           <p class="gs-small">Thư mục mô hình phải tên <code>out_bao_luc</code>, nằm trong <code>D:\SCAI</code>. Laptop phải bật và cùng mạng Wi-Fi với camera suốt buổi học. Link camera có mật khẩu, không dán lên trang này. Muốn đổi camera thì xóa tệp <code>link_camera.txt</code> rồi chạy lại.</p>
         </details>
@@ -113,6 +125,7 @@
             <li><b>Báo giáo viên chủ nhiệm và ban giám hiệu</b> theo quy định của trường. Cần tư vấn bảo vệ trẻ em thì gọi <a href="tel:111">111</a>.</li>
             <li><b>Quay lại đây xác nhận</b> cảnh báo đúng hay báo nhầm.</li>
           </ol>
+          <p><a href="./hoc-tap#thong-bao">Nhận cảnh báo qua Zalo, Telegram, email</a></p>
           <p class="gs-small">Không dùng cảnh báo AI làm bằng chứng để kỷ luật học sinh.</p>
         </section>
 
@@ -159,7 +172,7 @@
 
         <section class="gs-card">
           <h2>Quyền riêng tư</h2>
-          <p>Hình camera chỉ được xử lý trên máy tính của giáo viên. Hệ thống không ghi hình, không gửi ảnh lên máy chủ, không ghi tên học sinh trong cảnh báo bạo lực và chỉ giữ sơ đồ chỗ ngồi mới nhất.</p>
+          <p>AI xử lý hình ngay trên laptop của giáo viên. Hình chỉ được gửi qua Internet khi có giáo viên đã đăng nhập bấm xem; máy chủ giữ một khung mới nhất rồi xóa, không ghi hình. Hệ thống không ghi tên học sinh trong cảnh báo bạo lực và chỉ giữ sơ đồ chỗ ngồi mới nhất.</p>
           <p>Trước khi dùng thật cần nhà trường cho phép, phụ huynh và học sinh đồng ý, và có bảng báo khu vực có camera. Không đặt ở nhà vệ sinh hay phòng thay đồ.</p>
           <details><summary>Các loại camera dùng được</summary><p>Webcam máy tính, webcam USB và điện thoại làm webcam dùng được ngay. Camera IP nên chạy bằng chương trình trên laptop như hướng dẫn ở trên. Nếu muốn chạy trong trình duyệt thì đi qua camera ảo của OBS Studio. Đặt camera cao, nhìn bao quát, giống góc đã quay dữ liệu huấn luyện.</p></details>
         </section>

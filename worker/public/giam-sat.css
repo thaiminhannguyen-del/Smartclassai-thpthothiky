@@ -43,3 +43,4 @@ h3{margin:0;font-size:17px;line-height:1.35}.gs-cams{display:grid;gap:16px}.gs-c
 #gs-check{display:grid;gap:8px}
 .gs-cfg{display:grid;gap:16px}@media(min-width:620px){.gs-cfg{grid-template-columns:1fr 1fr}}@media(min-width:960px){.gs-cfg{grid-template-columns:repeat(3,1fr)}}.gs-cfg .gs-field{align-content:start}
 .gs-cfg input:user-invalid{border-color:var(--red)}
+.gs-live-wrap{aspect-ratio:16/9}.gs-live-wrap img{width:100%;height:100%;object-fit:contain;display:block}.gs-live-wrap.alert{outline:5px solid var(--red)}

@@ -29,6 +29,20 @@ const st = (await call(B, '/api/public/status')).body; ck(st.online && st.safety
 ck((await call(A, '/api/device/sync', one(), K)).body.idle === false, 'có người xem: gửi nhanh');
 const login = await call(A, '/api/auth/login', {password: VARS.ADMIN_PASSWORD}); ck(login.status === 200 && login.cookie, 'đăng nhập');
 const C = {cookie: login.cookie};
+// Hình camera: chỉ giáo viên, chỉ khi có người xem, không lưu cơ sở dữ liệu
+{const raw = (f, method, {body, cookie, origin = H, q = ''} = {}) => f(new Request(H + '/api/admin/camera/frame' + q, {method, body, headers: {...(body && {'content-type': 'image/jpeg'}), origin, ...(cookie && {cookie})}}));
+const jpg = Buffer.from([0xff, 0xd8, 1, 2, 3]);
+ck((await raw(A, 'GET')).status === 401 && (await raw(A, 'POST', {body: jpg})).status === 401, 'hình camera cần đăng nhập');
+ck((await raw(A, 'GET', {cookie: 'lhtm_session=' + 'a'.repeat(64)})).status === 401, 'cookie giả');
+ck((await raw(A, 'POST', {...C, body: jpg, origin: 'https://evil.example'})).status === 403, 'chặn trang khác gửi hình');
+ck((await raw(A, 'POST', {...C, body: Buffer.from('<svg>')})).status === 400, 'chỉ nhận JPEG');
+ck((await raw(A, 'POST', {...C, body: Buffer.alloc(260e3, 255)})).status === 413, 'hình quá lớn');
+ck((await (await raw(A, 'POST', {...C, body: jpg})).json()).watch === false && !await net.store.get('camera/frame'), 'không ai xem: không giữ hình');
+ck((await raw(B, 'GET', C)).status === 204, 'chưa có hình');
+ck((await (await raw(A, 'POST', {...C, body: jpg, q: '?level=41&alert=1'})).json()).watch === true, 'laptop biết có người xem');
+const f = await raw(B, 'GET', C); ck(f.status === 200 && Buffer.from(await f.arrayBuffer()).equals(jpg) && f.headers.get('x-level') === '41' && f.headers.get('x-alert') === '1' && f.headers.get('cache-control') === 'no-store', 'máy khác xem được hình');
+await raw(A, 'POST', {...C, q: '?clear=1'}); ck(!await net.store.get('camera/frame'), 'xóa khi ngừng xem');
+await net.store.set('camera/frame', new Uint8Array(jpg).buffer, {metadata: {t: Date.now() - 60e3}}); ck((await raw(B, 'GET', C)).status === 204 && !await net.store.get('camera/frame'), 'hình cũ bị xóa, không hiện');}
 // Gửi cùng lúc từ 2 tiến trình: không mất lệnh, lượt quẹt thẻ hay bị ghi đè
 const sid = '11111111-1111-4111-8111-111111111111';
 ck((await call(B, '/api/admin/attendance-session', {action: 'start', session_id: sid}, C)).status === 200, 'mở phiên');
