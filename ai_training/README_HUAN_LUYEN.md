@@ -91,9 +91,11 @@ Chạy mục 4 của notebook (khoảng 15–30 phút với GPU T4). Mỗi video
 
 Một khung hình đơn lẻ dễ sai (người bị nhòe, che khuất). Trang Giám sát AI chỉ cảnh báo khi:
 
-* trong **2 giây** gần nhất, xác suất `bao_luc` trung bình **≥ 80%**, và
-* **≥ 70%** số khung hình trong 2 giây đó vượt 80%,
+* trong **1,5 giây** gần nhất, xác suất `bao_luc` trung bình **≥ 75%**, và
+* **≥ 50%** số khung hình trong khoảng đó vượt 75%,
 * sau mỗi cảnh báo, chờ ít nhất **30 giây** mới cảnh báo lại.
+
+Các số này là mặc định, chỉnh ở trang **Giám sát an toàn ▸ Cấu hình phát hiện bạo lực**. Chương trình trên laptop tự nhận trong khoảng 30 giây.
 
 Khi cảnh báo: trang kêu 3 tiếng bíp, hiện khung đỏ, máy chủ ghi vào nhật ký, trang chính hiện thông báo đỏ "Camera AI nghi có xô xát / bạo lực". Giáo viên bấm **"Đúng, đã xử lý"** hoặc **"Báo nhầm"**; số lần báo nhầm dùng để tính độ chính xác thực tế.
 
@@ -126,6 +128,8 @@ Trang Giám sát AI nhận **bất kỳ camera nào mà máy tính nhìn thấy 
   pip install tensorflow tf_keras opencv-python
   python camera_ip_bao_luc.py --camera "rtsp://user:matkhau@192.168.1.20:554/stream1" --model out_bao_luc --web https://<website> --show
   ```
+  Cách nhanh trên Windows: làm theo mục **Cách nối camera phát hiện bạo lực với web** trên trang Giám sát, rồi mỗi buổi bấm đúp `chay_giam_sat.bat`.
+
   `--model` là thư mục tải từ Colab (có `model.h5`) hoặc thư mục Teachable Machine ▸ Export ▸ Tensorflow ▸ **Keras** (có `keras_model.h5` + `labels.txt`). Chương trình hỏi mật khẩu quản trị, tự kết nối lại khi camera rớt mạng, kêu bíp và gửi cảnh báo lên web (banner đỏ + nhật ký), không lưu hình. Bỏ `--web` để chỉ chạy thử tại máy; dùng `--camera 0` để thử bằng webcam.
 
   Mật khẩu camera chỉ nằm trong OBS trên máy giáo viên, không đưa lên website. Camera IP chỉ truyền hình ảnh; **AI vẫn chạy trên máy tính**, nên máy tính phải bật và để mở tab Giám sát AI.

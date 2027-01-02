@@ -1,7 +1,7 @@
 /* LHTM secure API: runs on Netlify Functions (netlify/), SQLite in Netlify Blobs.
    No students/attendance data on public endpoints, no secrets in static HTML.
    Do not use UID alone as strong authentication for physical access. */
-import {notify, zaloWebhook} from './zalo.js';
+import {notify, botWebhook, emailPage} from './notify.js';
 import {handleLms, lmsUser, endLmsSession} from './lms.js';
 const CLASS = Object.freeze([
   ['chi_kien','Dư Chí Kiên','EB:B2:4B:05'],
@@ -234,6 +234,14 @@ async function status(env) {
 async function openSession(env) {
   return env.DB.prepare('SELECT * FROM attendance_sessions WHERE ended_at IS NULL').first();
 }
+// Kết thúc phiên: gửi kết quả cho giáo viên và quản trị. Phiên không có ai là phiên thử, không gửi.
+async function notifyAttendance(env,id) {
+  const s=await env.DB.prepare('SELECT class_date FROM attendance_sessions WHERE id=?').bind(id).first();
+  const here=new Set(((await env.DB.prepare('SELECT student_id FROM attendance_presence WHERE session_id=?').bind(id).all()).results||[]).map(r=>r.student_id));
+  const missing=CLASS.filter(c=>!here.has(c[0])).map(c=>c[1]), day=s.class_date.split('-').reverse().slice(0,2).join('/');
+  if(missing.length===CLASS.length)return;
+  await notify(env,'staff',`Smart Class AI: điểm danh ngày ${day}, có mặt ${CLASS.length-missing.length}/${CLASS.length}. ${missing.length?`Chưa ghi nhận: ${missing.join(', ')}. Hệ thống có thể bỏ sót, thầy cô kiểm tra lại trước khi báo phụ huynh.`:'Cả lớp có mặt.'}`,{key:'attendance:'+id,now:now(),topic:'attendance',subject:`Điểm danh ngày ${day}: có mặt ${CLASS.length-missing.length}/${CLASS.length}`});
+}
 async function changeSession(request,env) {
   if (!sameOrigin(request)) return error(403,'Nguồn gửi không hợp lệ');
   const b=await parseBody(request);
@@ -246,7 +254,7 @@ async function changeSession(request,env) {
     await logAction(env,'Bắt đầu phiên điểm danh',null,'Đã mở');
   } else {
     const r=await env.DB.prepare('UPDATE attendance_sessions SET ended_at=MAX(started_at,?) WHERE id=? AND ended_at IS NULL').bind(now(),b.session_id).run();
-    if (r?.meta?.changes ?? r?.changes) await logAction(env,'Kết thúc phiên điểm danh',null,'Đã đóng');
+    if (r?.meta?.changes ?? r?.changes) { await logAction(env,'Kết thúc phiên điểm danh',null,'Đã đóng'); await notifyAttendance(env,b.session_id); }
   }
   return respond({ok:true,active:await openSession(env)});
 }
@@ -493,23 +501,40 @@ async function recordSafetyAlert(env,eventId,label,confidence,duration,source){
   if(recent)return {id:recent.id,merged:true};
   const r=await env.DB.prepare('INSERT OR IGNORE INTO safety_alerts(event_id,ts,label,confidence,duration_ms,source) VALUES(?,?,?,?,?,?)').bind(eventId,t,label,confidence,Math.round(duration||0),source).run();
   if(r?.meta?.changes ?? r?.changes)await logAction(env,`Cảnh báo AI: ${label} (${Math.round(confidence)}%)`,null,'Chờ giáo viên kiểm tra',source==='camera'?'Camera AI OhStem':'Camera AI (web)');
-  await notify(env,'staff',`⚠ Smart Class AI: camera trong lớp nghi có xô xát lúc ${new Date(t+7*3600e3).toISOString().slice(11,16)}. Thầy cô đến kiểm tra ngay, AI có thể báo nhầm.`,{key:'violence',windowMs:5*60e3,now:t});
+  await notify(env,'staff',`⚠ Smart Class AI: camera trong lớp nghi có xô xát lúc ${new Date(t+7*3600e3).toISOString().slice(11,16)}. Thầy cô đến kiểm tra ngay, AI có thể báo nhầm.`,{key:'violence',windowMs:5*60e3,now:t,topic:'alert',subject:'Cảnh báo: camera nghi có xô xát'});
   const row=await env.DB.prepare('SELECT id FROM safety_alerts WHERE event_id=?').bind(eventId).first();
   return {id:row?.id??null,merged:false};
 }
 async function safetyList(env){
   const alerts=(await env.DB.prepare('SELECT id,ts,label,confidence,duration_ms,source,ack_at,note FROM safety_alerts ORDER BY ts DESC LIMIT 50').all()).results||[];
   const open=await env.DB.prepare('SELECT COUNT(*) AS n FROM safety_alerts WHERE ack_at IS NULL').first();
-  const cam=await env.DB.prepare('SELECT last_seen,working,violence FROM safety_camera WHERE id=1').first();
-  return respond({ok:true,alerts,open:open?.n||0,now:now(),camera:cam?{last_seen:cam.last_seen,working:!!cam.working,violence:!!cam.violence}:null});
+  const cam=await env.DB.prepare('SELECT last_seen,working,violence,fps,peak,config_at FROM safety_camera WHERE id=1').first();
+  return respond({ok:true,alerts,open:open?.n||0,now:now(),camera:cam?{last_seen:cam.last_seen,working:!!cam.working,violence:!!cam.violence,fps:cam.fps,peak:cam.peak,config_at:cam.config_at}:null,config:await readSafetyConfig(env)});
 }
-// Chương trình camera IP báo mỗi phút là còn chạy, để web không im lặng khi camera đã hỏng
+// Cấu hình phát hiện bạo lực: chỉnh trên trang Giám sát, chương trình camera IP và webcam trên web dùng chung
+const SAFETY_CONFIG = {threshold:75,hold_s:1.5,ratio:0.5,fps:5,cooldown_s:30,wide:true};
+const SAFETY_RANGE = {threshold:[50,99],hold_s:[0.5,10],ratio:[0.3,1],fps:[1,15],cooldown_s:[30,600]};
+async function readSafetyConfig(env){
+  const row=await env.DB.prepare('SELECT updated_at,config_json FROM safety_config WHERE id=1').first();
+  return {...SAFETY_CONFIG,...(row?JSON.parse(row.config_json):{}),updated_at:row?.updated_at??0};
+}
+async function safetyConfigSave(request,env){
+  if(!sameOrigin(request))return error(403,'Nguồn gửi không hợp lệ');
+  const b=await parseBody(request), c={};
+  for(const [k,[lo,hi]] of Object.entries(SAFETY_RANGE)){c[k]=num(b[k],lo,hi);if(c[k]===null)return error(400,`Cấu hình không hợp lệ: ${k} phải từ ${lo} đến ${hi}`);}
+  if(typeof b.wide!=='boolean')return error(400,'Cấu hình không hợp lệ: wide');
+  c.wide=b.wide;
+  await env.DB.prepare('INSERT INTO safety_config(id,updated_at,config_json) VALUES(1,?,?) ON CONFLICT(id) DO UPDATE SET updated_at=excluded.updated_at,config_json=excluded.config_json').bind(now(),JSON.stringify(c)).run();
+  await logAction(env,`Đổi cấu hình phát hiện bạo lực: ${c.threshold}%, ${c.hold_s} giây, ${c.fps} khung/giây`,null,'Đã lưu');
+  return respond({ok:true,config:await readSafetyConfig(env)});
+}
+// Chương trình camera IP báo mỗi 30 giây là còn chạy, để web không im lặng khi camera đã hỏng; nhận lại cấu hình mới nhất
 async function safetyHeartbeat(request,env){
   if(!sameOrigin(request))return error(403,'Nguồn gửi không hợp lệ');
   const b=await parseBody(request);
   if(typeof b.working!=='boolean'||typeof b.violence!=='boolean')return error(400,'Trạng thái không hợp lệ');
-  await env.DB.prepare('INSERT INTO safety_camera(id,last_seen,working,violence) VALUES(1,?,?,?) ON CONFLICT(id) DO UPDATE SET last_seen=excluded.last_seen,working=excluded.working,violence=excluded.violence').bind(now(),b.working?1:0,b.violence?1:0).run();
-  return respond({ok:true});
+  await env.DB.prepare('INSERT INTO safety_camera(id,last_seen,working,violence,fps,peak,config_at) VALUES(1,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET last_seen=excluded.last_seen,working=excluded.working,violence=excluded.violence,fps=excluded.fps,peak=excluded.peak,config_at=excluded.config_at').bind(now(),b.working?1:0,b.violence?1:0,num(b.fps,0,120),num(b.peak,0,100),num(b.config_at,0,Number.MAX_SAFE_INTEGER)).run();
+  return respond({ok:true,config:await readSafetyConfig(env)});
 }
 // Camera trong lớp: ô nào có người ngồi. Đối chiếu với nhận diện ở cửa (Camera AI OhStem/RFID) của phiên đang mở.
 async function seatsSave(request,env){
@@ -557,13 +582,16 @@ async function updateSafety(env, cfg, t, prevLevel) {
   }
   if (fireNow.level > prevLevel) {
     await env.DB.prepare('INSERT INTO alarms(ts,level,reasons) VALUES(?,?,?)').bind(t, fireNow.level, fireNow.reasons.join(', ')).run();
-    await notify(env, 'staff', `${fireNow.level === 2 ? '🔥 BÁO CHÁY' : '⚠ Cảnh báo sớm nguy cơ cháy'} trong lớp: ${fireNow.reasons.join(', ')}. Kiểm tra và đưa học sinh ra ngoài nếu cần.`, {key: 'fire' + fireNow.level, windowMs: 5 * 60e3, now: t});
+    await notify(env, 'staff', `${fireNow.level === 2 ? '🔥 BÁO CHÁY' : '⚠ Cảnh báo sớm nguy cơ cháy'} trong lớp: ${fireNow.reasons.join(', ')}. Kiểm tra và đưa học sinh ra ngoài nếu cần.`, {key: 'fire' + fireNow.level, windowMs: 5 * 60e3, now: t, topic: 'alert', subject: fireNow.level === 2 ? 'BÁO CHÁY trong lớp' : 'Cảnh báo sớm nguy cơ cháy'});
   }
   // Không khí kém: báo lên web một lần mỗi đợt, hết báo khi xuống dưới ngưỡng 5 %
   const bad = x.air_pct != null && x.air_pct >= cfg.air_warn - (second?.air_bad ? 5 : 0);
   if (second && bad !== !!second.air_bad) {
     await env.DB.prepare('UPDATE telemetry SET air_bad=? WHERE device_id=?').bind(bool(bad), SAFETY_ID).run();
-    if (bad) await env.DB.prepare('INSERT INTO alarms(ts,level,reasons) VALUES(?,0,?)').bind(t, `Không khí kém (${Math.round(x.air_pct)}%), nên mở cửa sổ`).run();
+    if (bad) {
+      await env.DB.prepare('INSERT INTO alarms(ts,level,reasons) VALUES(?,0,?)').bind(t, `Không khí kém (${Math.round(x.air_pct)}%), nên mở cửa sổ`).run();
+      await notify(env, 'staff', `⚠ Smart Class AI: không khí trong lớp kém (cảm biến ${Math.round(x.air_pct)}%, ngưỡng ${cfg.air_warn}%). Nên mở cửa sổ.`, {key: 'air', windowMs: 30 * 60e3, now: t, topic: 'alert', subject: 'Không khí trong lớp kém'});
+    }
   }
   // Số liệu gửi cho mạch kia khi hai mạch không nói chuyện trực tiếp được; null = không biết
   return {level: fireNow.level, rise: m?.temp_rise != null && m.temp_rise >= cfg.temp_rise,
@@ -690,10 +718,12 @@ export default {
     const url = new URL(request.url);
     if (!url.pathname.startsWith('/api/')) return env.ASSETS.fetch(request);
     if (!requireEnv(env)) return error(503, 'Chưa cấu hình cơ sở dữ liệu và khóa');
-    if (ctx?.waitUntil) env = {...env, WAIT: p => ctx.waitUntil(p)};
+    env = {...env, ORIGIN: url.origin, ...(ctx?.waitUntil && {WAIT: p => ctx.waitUntil(p)})};
     try {
       const method = request.method;
-      if (method === 'POST' && url.pathname === '/api/zalo/webhook') return await zaloWebhook(request, env, LMS);
+      const hook = method === 'POST' && /^\/api\/(zalo|telegram)\/webhook$/.exec(url.pathname);
+      if (hook) return await botWebhook(hook[1], request, env, LMS);
+      if (['GET', 'POST'].includes(method) && url.pathname === '/api/notify/email') return await emailPage(request, env, url, LMS);
       if (method === 'GET' && url.pathname === '/api/public/status') {
         return respond({ ok:true, ...publicTelemetry(await readTelemetry(env), await readTelemetry(env, SAFETY_ID)) });
       }
@@ -740,6 +770,7 @@ export default {
       if (method === 'GET' && url.pathname === '/api/admin/seats') return await seatsGet(env);
       if (method === 'POST' && url.pathname === '/api/admin/seats') return await seatsSave(request, env);
       if (method === 'POST' && url.pathname === '/api/admin/safety/heartbeat') return await safetyHeartbeat(request, env);
+      if (method === 'POST' && url.pathname === '/api/admin/safety/config') return await safetyConfigSave(request, env);
       if (method === 'POST' && url.pathname === '/api/admin/safety/ack') return await safetyAck(request, env);
       if (method === 'POST' && url.pathname === '/api/admin/command') {
         return await command(request,env);
