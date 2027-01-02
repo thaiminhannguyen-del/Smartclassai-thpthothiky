@@ -49,6 +49,8 @@ h3{margin:0;font-size:17px;line-height:1.35}.gs-cams{display:grid;gap:16px}.gs-c
 .gs-seat.ok{background:#1b7a45;border:2px solid #7fdca2;color:#fff}.gs-seat.warn{background:#f0c35a;border:2px solid #fff;color:#0b1b3a}.gs-seat.away{background:#1e3a8a;border:2px dashed #8db8ff;color:#fff}
 .gs-key{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:6px 18px;font-size:14px}.gs-key li::before{content:"";display:inline-block;width:14px;height:14px;border-radius:4px;border:2px dashed #7f90b8;margin-right:7px;vertical-align:-2px}.gs-key .ok::before{background:#1b7a45;border:2px solid #1b7a45}.gs-key .warn::before{background:#f0c35a;border:2px solid #b9862a}.gs-key .away::before{background:#1e3a8a;border:2px dashed #8db8ff}
 #gs-check{display:grid;gap:8px}
+.gs-cfg{display:grid;gap:16px}@media(min-width:620px){.gs-cfg{grid-template-columns:1fr 1fr}}@media(min-width:960px){.gs-cfg{grid-template-columns:repeat(3,1fr)}}.gs-cfg .gs-field{align-content:start}
+.gs-cfg input:user-invalid{border-color:var(--red)}
 </style>
   <script>try{const t=localStorage.getItem('scai-theme');if(t)document.documentElement.dataset.theme=t}catch{}</script>
   <!-- TensorFlow.js: mô hình chạy NGAY TRÊN MÁY NÀY, ảnh camera không gửi lên Internet. -->
@@ -92,12 +94,21 @@ h3{margin:0;font-size:17px;line-height:1.35}.gs-cams{display:grid;gap:16px}.gs-c
           <div><h3>Cửa lớp: Camera AI OhStem</h3><p class="gs-small">Nhận diện khuôn mặt để điểm danh</p><p id="gs-door" class="gs-cam" role="status">Đang kiểm tra…</p></div>
           <div><h3>Trong lớp: camera IP</h3><p class="gs-small">Phát hiện bạo lực và xem chỗ ngồi</p><p id="gs-cam" class="gs-cam" role="status">Đang kiểm tra…</p></div>
         </div>
-        <details><summary>Cách nối camera trong lớp</summary>
+        <details id="gs-guide" data-only="violence"><summary>Cách nối camera phát hiện bạo lực với web</summary>
+          <ol class="gs-steps">
+            <li>Trên laptop đã chạy được camera, mở <b>PowerShell</b>, dán khối lệnh này để tải chương trình mới nhất vào <code>D:\SCAI</code> (chỉ làm lần đầu):<pre id="gs-get"></pre><button type="button" class="gs-btn gs-btn-ghost" data-copy="gs-get">Chép lệnh tải</button></li>
+            <li>Mở thư mục <code>D:\SCAI</code>, bấm đúp <b>chay_giam_sat.bat</b>. Lần đầu chương trình hỏi link RTSP của camera và nhớ link đó trên laptop.</li>
+            <li>Gõ <b>mật khẩu quản trị</b> của web này khi được hỏi. Chữ không hiện lên lúc gõ là bình thường.</li>
+            <li>Chờ khoảng 30 giây. Ô <b>Trong lớp: camera IP</b> ở trên chuyển sang “Đang phát hiện bạo lực” là đã nối xong.</li>
+          </ol>
+          <p class="gs-small">Thư mục mô hình phải tên <code>out_bao_luc</code>, nằm trong <code>D:\SCAI</code>. Laptop phải bật và cùng mạng Wi-Fi với camera suốt buổi học. Link camera có mật khẩu, không dán lên trang này. Muốn đổi camera thì xóa tệp <code>link_camera.txt</code> rồi chạy lại.</p>
+        </details>
+        <details data-only="seats"><summary>Cách nối camera xem chỗ ngồi</summary>
           <ol class="gs-steps">
             <li>Đặt camera cao, phía trước lớp, thấy hết các bàn. Bật <b>RTSP</b> trong ứng dụng của camera và lấy link xem. Laptop và camera dùng chung mạng Wi-Fi.</li>
             <li>Trên laptop, cài Python rồi chạy: <pre>pip install tensorflow tf_keras opencv-python ultralytics</pre></li>
             <li>Mở thư mục <code>ai_training</code>, vẽ ô chỗ ngồi cho từng em (chỉ làm một lần):<pre id="gs-cmd1"></pre></li>
-            <li>Mỗi buổi học, mở phiên điểm danh rồi chạy:<pre id="gs-cmd"></pre><button type="button" class="gs-btn gs-btn-ghost" id="gs-copy">Chép lệnh</button></li>
+            <li>Mỗi buổi học, mở phiên điểm danh rồi chạy:<pre id="gs-cmd"></pre><button type="button" class="gs-btn gs-btn-ghost" data-copy="gs-cmd">Chép lệnh</button></li>
           </ol>
           <p class="gs-small">Thay phần trong ngoặc nhọn. Chưa huấn luyện mô hình bạo lực thì bỏ phần --model, camera vẫn xem được chỗ ngồi. Link camera có mật khẩu, chỉ gõ trên laptop và không dán lên trang này.</p>
         </details>
@@ -110,6 +121,22 @@ h3{margin:0;font-size:17px;line-height:1.35}.gs-cams{display:grid;gap:16px}.gs-c
         <ul class="gs-key"><li class="ok">Đã qua cửa, đang ngồi</li><li class="warn">Có người ngồi, chưa qua cửa</li><li class="away">Đã qua cửa, chỗ trống</li><li>Chỗ trống, chưa qua cửa</li></ul>
         <div id="gs-check"></div>
         <p class="gs-small">Camera trong lớp chỉ biết ô nào có người, không biết người đó là ai. Em ngồi nhầm chỗ sẽ bị ghi theo tên của ô, nên hãy kiểm tra các ô màu vàng.</p>
+      </section>
+
+      <section class="gs-card" data-only="violence">
+        <h2>Cấu hình phát hiện bạo lực</h2>
+        <p id="gs-cfg-state" class="gs-cam" role="status">Đang tải cấu hình…</p>
+        <form id="gs-cfg" class="gs-stack" novalidate>
+          <div class="gs-cfg">
+            <label class="gs-field">Ngưỡng coi là bạo lực (%)<input name="threshold" type="number" inputmode="decimal" min="50" max="99" step="1" required><small class="gs-small">Thấp hơn thì nhạy hơn, nhưng dễ báo nhầm.</small></label>
+            <label class="gs-field">Thời gian theo dõi (giây)<input name="hold_s" type="number" inputmode="decimal" min="0.5" max="10" step="0.5" required><small class="gs-small">Ngắn hơn thì báo nhanh hơn.</small></label>
+            <label class="gs-field">Số khung vượt ngưỡng (%)<input name="ratio" type="number" inputmode="decimal" min="30" max="100" step="5" required><small class="gs-small">Bao nhiêu phần khung hình phải vượt ngưỡng mới báo.</small></label>
+            <label class="gs-field">Tốc độ AI (FPS, khung/giây)<input name="fps" type="number" inputmode="decimal" min="1" max="15" step="1" required><small class="gs-small" id="gs-cfg-fps">Cao hơn thì laptop nóng và nặng hơn.</small></label>
+            <label class="gs-field">Nghỉ giữa hai cảnh báo (giây)<input name="cooldown_s" type="number" inputmode="decimal" min="30" max="600" step="10" required><small class="gs-small">Tối thiểu 30 giây.</small></label>
+            <label class="gs-field">Vùng quan sát<select name="wide"><option value="1">Cả phòng: trái, giữa, phải</option><option value="0">Chỉ giữa hình</option></select><small class="gs-small">Cả phòng ít bỏ sót hơn, nhưng AI chạy chậm hơn.</small></label>
+          </div>
+          <div class="gs-row"><button type="submit" class="gs-btn">Lưu cấu hình</button><button type="button" id="gs-cfg-reset" class="gs-btn gs-btn-ghost">Điền lại mặc định</button><span id="gs-cfg-msg" class="gs-small" role="status"></span></div>
+        </form>
       </section>
 
       <div class="gs-grid">
@@ -166,8 +193,8 @@ h3{margin:0;font-size:17px;line-height:1.35}.gs-cams{display:grid;gap:16px}.gs-c
             <button type="button" id="gs-load" class="gs-btn">Tải mô hình</button>
             <span id="gs-model-status" class="gs-small" role="status">Chưa tải</span>
           </div>
-          <label class="gs-field">Ngưỡng tin cậy (%)<input id="gs-threshold" type="number" min="50" max="100" step="1"><small class="gs-small" id="gs-threshold-note"></small></label>
-          <label class="gs-field">Giữ ổn định (giây)<input id="gs-hold" type="number" min="0.5" max="10" step="0.5"></label>
+          <label class="gs-field" data-only="attendance">Ngưỡng tin cậy (%)<input id="gs-threshold" type="number" min="50" max="100" step="1"><small class="gs-small" id="gs-threshold-note"></small></label>
+          <label class="gs-field" data-only="attendance">Giữ ổn định (giây)<input id="gs-hold" type="number" min="0.5" max="10" step="0.5"></label>
           <label class="gs-field" id="gs-alert-labels-wrap" hidden>Nhãn gây cảnh báo, cách nhau bởi dấu phẩy
             <input id="gs-alert-labels" type="text" placeholder="bao_luc" autocapitalize="none">
           </label>
@@ -307,6 +334,11 @@ h3{margin:0;font-size:17px;line-height:1.35}.gs-cams{display:grid;gap:16px}.gs-c
     try { if (v) localStorage.setItem(SKEY, JSON.stringify(v)); else { const x = JSON.parse(localStorage.getItem(SKEY)); if (x) return x; } } catch {}
     return v || [{id:2,ts:t0 - 3 * 86400e3,label:'bao_luc',confidence:86,duration_ms:2400,source:'web',ack_at:t0 - 3 * 86400e3,note:'Báo nhầm'},{id:1,ts:t0 - 5 * 86400e3,label:'bao_luc',confidence:93,duration_ms:3100,source:'web',ack_at:t0 - 5 * 86400e3,note:'Đã xử lý'}];
   }
+  const CKEY = 'scai-demo-safety-cfg';
+  function safetyCfg(v) {
+    try { if (v) localStorage.setItem(CKEY, JSON.stringify(v)); else { const x = JSON.parse(localStorage.getItem(CKEY)); if (x) return x; } } catch {}
+    return v || {threshold:75, hold_s:1.5, ratio:.5, fps:5, cooldown_s:30, wide:true, updated_at:0};
+  }
   const J = (status, body) => new Response(JSON.stringify(body), {status, headers:{'content-type':'application/json'}});
   const realFetch = window.fetch.bind(window);
   window.fetch = async (input, init = {}) => {
@@ -331,7 +363,8 @@ h3{margin:0;font-size:17px;line-height:1.35}.gs-cams{display:grid;gap:16px}.gs-c
     const deny = need(); if (deny) return deny;
     switch (m + ' ' + path) {
       case 'GET /api/admin/seats': return need() || J(200, {ok:true, now:now(), updated_at:now() - 8e3, session:true, students:NAMES.map((s, i) => { const c = i % 5, r = i < 5 ? 0 : 1; return {id:s[0], name:s[1], door:![4, 8].includes(i), taken:![6, 8].includes(i), box:[.03 + c * .19 + .01 * r, .12 + r * .45, .2 + c * .19 + .01 * r, .45 + r * .45]}; })});
-      case 'GET /api/admin/safety': return need() || J(200, {ok:true, alerts:safety(), now:now(), camera:{last_seen:now() - 20e3, working:true, violence:true}});
+      case 'GET /api/admin/safety': return need() || J(200, {ok:true, alerts:safety(), now:now(), camera:{last_seen:now() - 20e3, working:true, violence:true, fps:Math.min(4.8, safetyCfg().fps), peak:12, config_at:safetyCfg().updated_at}, config:safetyCfg()});
+      case 'POST /api/admin/safety/config': safetyCfg({...b, updated_at:now()}); return J(200, {ok:true, config:safetyCfg()});
       case 'POST /api/admin/safety/alert': { if (!D.admin) return need(); const l = safety(), id = Math.max(0, ...l.map(a => a.id)) + 1; safety([{id, ts:now(), label:b.label, confidence:b.confidence, duration_ms:b.duration_ms, source:'web', ack_at:null, note:null}, ...l].slice(0, 50)); return J(200, {ok:true, id}); }
       case 'POST /api/admin/safety/ack': { if (!D.admin) return need(); const l = safety().map(a => a.id === b.id && !a.ack_at ? {...a, ack_at:now(), note:b.verdict === 'nham' ? 'Báo nhầm' : 'Đã xử lý'} : a); safety(l); return J(200, {ok:true, alerts:l}); }
       case 'GET /api/admin/status': return J(200, {ok:true, device:{online:true, updated_at:now()}, controls:{...D.ctl, attendance_session_id:D.sessions.find(s => !s.ended_at)?.id || null}, pending:0, safety_open:safety().filter(a => !a.ack_at).length});
@@ -371,7 +404,7 @@ h3{margin:0;font-size:17px;line-height:1.35}.gs-cams{display:grid;gap:16px}.gs-c
 SCAI_DEMO.openSession();</script>
 <script>/* Smart Class AI – logic quyết định của trang Giám sát AI (không phụ thuộc trình duyệt, kiểm thử được bằng Node).
    - Điểm danh: một nhãn học sinh phải đứng đầu, ≥ ngưỡng, liên tục trong "hold" giây mới được gửi (1 lần/phiên).
-   - Bạo lực: trong cửa sổ "hold" giây, xác suất nhãn cảnh báo trung bình ≥ ngưỡng VÀ ≥ 70% số khung vượt ngưỡng.
+   - Bạo lực: trong cửa sổ "hold" giây, xác suất nhãn cảnh báo trung bình ≥ ngưỡng VÀ đủ tỉ lệ khung vượt ngưỡng (theo cấu hình).
    Lọc theo thời gian giúp giảm báo nhầm do một khung hình mờ/nhòe. */
 (function (root) {
   'use strict';
@@ -422,20 +455,20 @@ SCAI_DEMO.openSession();</script>
     };
   }
 
-  function makeViolenceDetector({ threshold = 80, holdMs = 2000, alertLabels = ['bao_luc'], minRatio = 0.7, cooldownMs = 30000 } = {}) {
+  function makeViolenceDetector({ threshold = 75, holdMs = 1500, alertLabels = ['bao_luc'], minRatio = 0.5, cooldownMs = 30000 } = {}) {
     const alertSet = new Set(alertLabels.map(normalizeLabel).filter(Boolean));
-    let frames = [], lastAlert = -Infinity, firstHit = null;
+    let frames = [], lastAlert = -Infinity, firstHit = null, begin = 0;
     return {
       alertSet,
       update(probs, t) {
         let best = null;
         for (const p of probs) { const l = normalizeLabel(p.label); if (alertSet.has(l) && (!best || p.p > best.p)) best = { label: l, p: p.p }; }
         const pct = best ? best.p * 100 : 0;
+        if (!frames.length || t - frames.at(-1).t > Math.max(3000, holdMs)) { frames = []; begin = t; }
         frames.push({ t, pct, label: best?.label || null });
-        frames = frames.filter(f => t - f.t <= holdMs);
+        while (frames.length > 3 && t - frames[0].t > holdMs) frames.shift(); // luôn giữ ≥ 3 khung để máy chậm vẫn báo được
         if (pct >= threshold) { if (firstHit === null) firstHit = t; } else if (frames.every(f => f.pct < threshold)) firstHit = null;
-        const span = frames.length ? t - frames[0].t : 0;
-        if (frames.length < 3 || span < holdMs * 0.8) return null;
+        if (frames.length < 3 || t - begin < holdMs * 0.8) return null;
         const mean = frames.reduce((a, f) => a + f.pct, 0) / frames.length;
         const ratio = frames.filter(f => f.pct >= threshold).length / frames.length;
         if (mean >= threshold && ratio >= minRatio && t - lastAlert >= cooldownMs) {
@@ -444,9 +477,8 @@ SCAI_DEMO.openSession();</script>
         }
         return null;
       },
-      level(t) { // 0..1 để vẽ thanh mức nguy cơ
-        const fs = frames.filter(f => t - f.t <= holdMs);
-        return fs.length ? fs.reduce((a, f) => a + f.pct, 0) / fs.length / 100 : 0;
+      level() { // 0..1 để vẽ thanh mức nguy cơ
+        return frames.length ? frames.reduce((a, f) => a + f.pct, 0) / frames.length / 100 : 0;
       }
     };
   }
@@ -467,12 +499,15 @@ SCAI_DEMO.openSession();</script>
   const AI = globalThis.ScaiAI;
   const DEFAULTS = {
     attendance: { url: '', threshold: 90, hold: 1.5, labels: '' },
-    violence: { url: '', threshold: 80, hold: 2, labels: 'bao_luc' }
+    violence: { url: '', labels: 'bao_luc' }
   };
   const store = {
     get(mode) { try { return { ...DEFAULTS[mode], ...JSON.parse(localStorage.getItem('scai-ai-' + mode) || '{}') }; } catch { return { ...DEFAULTS[mode] }; } },
     set(mode, v) { localStorage.setItem('scai-ai-' + mode, JSON.stringify(v)); }
   };
+  // Cấu hình bạo lực lưu trên máy chủ, dùng chung cho camera IP và webcam của trang này
+  const CFG_DEFAULT = { threshold: 75, hold_s: 1.5, ratio: 0.5, fps: 5, cooldown_s: 30, wide: true };
+  let cfg = { ...CFG_DEFAULT, updated_at: null }, cfgDirty = false;
   let pane = { '#diem-danh': 'attendance', '#vi-tri': 'seats' }[location.hash] || 'violence';
   let mode = pane === 'attendance' ? 'attendance' : 'violence', model = null, labels = [], imageSize = 224, stream = null, running = false, timer = null;
   let tracker = null, detector = null, roster = [], sessionId = null, frames = 0, fpsT = performance.now();
@@ -510,16 +545,17 @@ SCAI_DEMO.openSession();</script>
     const c = store.get(mode);
     document.querySelectorAll('.gs-tab').forEach(b => { const on = b.dataset.mode === pane; b.classList.toggle('active', on); b.setAttribute('aria-pressed', on); });
     document.querySelectorAll('[data-only]').forEach(e => { e.hidden = !e.dataset.only.split(' ').includes(pane); });
-    $('#gs-threshold-note').textContent = mode === 'attendance' ? 'Tối thiểu 90%, máy chủ không nhận thấp hơn.' : 'Mặc định 80%. Hạ thấp thì ít bỏ sót hơn nhưng báo nhầm nhiều hơn.';
-    $('#gs-model-url').value = c.url; $('#gs-threshold').value = c.threshold; $('#gs-hold').value = c.hold; $('#gs-alert-labels').value = c.labels;
+    $('#gs-threshold-note').textContent = 'Tối thiểu 90%, máy chủ không nhận thấp hơn.';
+    $('#gs-model-url').value = c.url; $('#gs-alert-labels').value = c.labels;
+    if (mode === 'attendance') { $('#gs-threshold').value = c.threshold; $('#gs-hold').value = c.hold; }
     $('#gs-cam-title').textContent = 'Webcam trên máy này';
     $('#gs-panel-title').textContent = mode === 'attendance' ? 'Mô hình điểm danh' : 'Mô hình phát hiện bạo lực';
     $('#gs-alert-labels-wrap').hidden = mode !== 'violence';
   }
   function readForm() {
+    if (mode === 'violence') { const c = { url: $('#gs-model-url').value.trim(), labels: $('#gs-alert-labels').value.trim() || 'bao_luc' }; store.set(mode, c); return c; }
     // Máy chủ chỉ ghi điểm danh khi độ tin cậy ≥ 90% (giống Camera AI trên YOLO UNO) nên không cho đặt thấp hơn.
-    const minT = mode === 'attendance' ? 90 : 50;
-    const c = { url: $('#gs-model-url').value.trim(), threshold: Math.min(100, Math.max(minT, Number($('#gs-threshold').value) || DEFAULTS[mode].threshold)),
+    const c = { url: $('#gs-model-url').value.trim(), threshold: Math.min(100, Math.max(90, Number($('#gs-threshold').value) || DEFAULTS[mode].threshold)),
       hold: Math.min(10, Math.max(0.5, Number($('#gs-hold').value) || DEFAULTS[mode].hold)), labels: $('#gs-alert-labels').value.trim() || DEFAULTS[mode].labels };
     $('#gs-threshold').value = c.threshold;
     store.set(mode, c); return c;
@@ -532,7 +568,7 @@ SCAI_DEMO.openSession();</script>
       roster.filter(s => s.present).forEach(s => tracker.markSent(s.id));
       if (prev) for (const s of roster) if (prev.wasSent(s.id)) tracker.markSent(s.id);
     } else {
-      detector = AI.makeViolenceDetector({ threshold: c.threshold, holdMs: c.hold * 1000, alertLabels: c.labels.split(',') });
+      detector = AI.makeViolenceDetector({ threshold: cfg.threshold, holdMs: cfg.hold_s * 1000, minRatio: cfg.ratio, cooldownMs: cfg.cooldown_s * 1000, alertLabels: c.labels.split(',') });
     }
   }
   function setMode(m) {
@@ -608,16 +644,19 @@ SCAI_DEMO.openSession();</script>
     $('#gs-start').disabled = false; $('#gs-stop').disabled = true; log('Dừng camera');
   }
 
-  // Tiền xử lý giống Teachable Machine: cắt vuông ở giữa, đổi cỡ, chuẩn hóa về [-1, 1].
+  // Tiền xử lý giống Teachable Machine: cắt vuông, đổi cỡ, chuẩn hóa về [-1, 1].
+  // Bạo lực + "cả phòng": xem 3 ô trái, giữa, phải và lấy ô đáng ngờ nhất, giống camera_ip_bao_luc.py.
   function predict() {
     const v = $('#gs-video');
     return tf.tidy(() => {
       const img = tf.browser.fromPixels(v);
       const [h, w] = img.shape, s = Math.min(h, w);
-      const crop = img.slice([Math.floor((h - s) / 2), Math.floor((w - s) / 2), 0], [s, s, 3]);
-      const x = tf.image.resizeBilinear(crop, [imageSize, imageSize]).toFloat().div(127.5).sub(1).expandDims(0);
+      const lefts = mode === 'violence' && cfg.wide && w > h * 1.1 ? [0, Math.floor((w - h) / 2), w - h] : [Math.floor((w - s) / 2)];
+      const x = tf.stack(lefts.map(l => tf.image.resizeBilinear(img.slice([Math.floor((h - s) / 2), l, 0], [s, s, 3]), [imageSize, imageSize]).toFloat().div(127.5).sub(1)));
       let out = model.predict(x); if (Array.isArray(out)) out = out[0];
-      return out.dataSync();
+      const d = Array.from(out.dataSync()), views = lefts.map((_, i) => d.slice(i * labels.length, (i + 1) * labels.length));
+      const risk = v => Math.max(0, ...v.filter((_, i) => detector?.alertSet.has(AI.normalizeLabel(labels[i]))));
+      return views.reduce((a, b) => risk(b) > risk(a) ? b : a);
     });
   }
   async function loop() {
@@ -625,14 +664,14 @@ SCAI_DEMO.openSession();</script>
     const t0 = performance.now();
     try {
       if (model && $('#gs-video').readyState >= 2) {
-        const p = Array.from(predict()), probs = labels.map((label, i) => ({ label, p: p[i] }));
+        const p = predict(), probs = labels.map((label, i) => ({ label, p: p[i] }));
         drawBars(probs);
         if (mode === 'attendance') onAttendance(probs, t0); else onViolence(probs, t0);
         frames++;
         if (t0 - fpsT > 2000) { $('#gs-fps').textContent = (frames * 1000 / (t0 - fpsT)).toFixed(1); frames = 0; fpsT = t0; }
       }
     } catch (e) { log('Lỗi chạy mô hình: ' + e.message); }
-    timer = setTimeout(loop, Math.max(30, 200 - (performance.now() - t0))); // ~5 khung/giây là đủ, đỡ nóng máy
+    timer = setTimeout(loop, Math.max(30, 1000 / (mode === 'violence' ? cfg.fps : 5) - (performance.now() - t0)));
   }
   function drawBars(probs) {
     const top = AI.topOf(probs), alertSet = mode === 'violence' && detector ? detector.alertSet : new Set();
@@ -682,10 +721,10 @@ SCAI_DEMO.openSession();</script>
   }
   async function onViolence(probs, t) {
     const lvl = detector ? detector.level(t) : 0, ov = $('#gs-overlay');
-    ov.hidden = false; ov.className = 'gs-overlay' + (lvl * 100 >= store.get('violence').threshold ? ' alert' : '');
+    ov.hidden = false; ov.className = 'gs-overlay' + (lvl * 100 >= cfg.threshold ? ' alert' : '');
     ov.textContent = `Mức nghi ngờ ${Math.round(lvl * 100)}%`;
     const hit = detector?.update(probs, t); if (!hit) return;
-    if (t - lastAlertAt < 30000) return; // giữ khoảng cách 30 giây kể cả khi vừa đổi cài đặt
+    if (t - lastAlertAt < cfg.cooldown_s * 1000) return; // giữ khoảng cách kể cả khi vừa đổi cài đặt
     lastAlertAt = t;
     $('#gs-alarm-text').textContent = `${sim ? 'Khi có thật, hãy đến kiểm tra ngay.' : 'Đến kiểm tra ngay.'} Mức nghi ngờ ${Math.round(hit.confidence)}%.`;
     $('#gs-alarm').hidden = false; beep();
@@ -719,8 +758,32 @@ SCAI_DEMO.openSession();</script>
     const c = $('#gs-cam'), age = s?.camera ? s.now - s.camera.last_seen : 0;
     const [k, t] = !s ? ['bad', 'Mất kết nối máy chủ, chưa biết camera có đang chạy không.'] : !s.camera ? ['', 'Chưa nối camera trong lớp.'] :
       age > 150000 ? ['bad', `Camera trong lớp đã ngừng. Lần cuối: ${new Date(s.camera.last_seen).toLocaleString('vi-VN')}. Kiểm tra laptop và chương trình.`] :
-      !s.camera.working ? ['bad', 'Chương trình đang chạy nhưng không có hình từ camera. Kiểm tra nguồn, Wi-Fi và link RTSP.'] : !s.camera.violence ? ['', 'Đang xem chỗ ngồi. Chưa bật phát hiện bạo lực.'] : ['ok', 'Đang phát hiện bạo lực.'];
+      !s.camera.working ? ['bad', 'Chương trình đang chạy nhưng không có hình từ camera. Kiểm tra nguồn, Wi-Fi và link RTSP.'] : !s.camera.violence ? ['', 'Đang xem chỗ ngồi. Chưa bật phát hiện bạo lực.'] : ['ok', 'Đang phát hiện bạo lực.' + (s.camera.fps ? ` Tốc độ ${String(s.camera.fps).replace('.', ',')} khung/giây, mức nghi ngờ cao nhất vừa qua ${Math.round(s.camera.peak || 0)}%.` : '')];
     c.className = 'gs-cam ' + k; if (c.textContent !== t) c.textContent = t;
+  }
+  /* ---------- cấu hình ---------- */
+  const cfgForm = $('#gs-cfg');
+  function fillCfg(c) { for (const k of ['threshold', 'hold_s', 'fps', 'cooldown_s']) cfgForm.elements[k].value = c[k]; cfgForm.elements.ratio.value = Math.round(c.ratio * 100); cfgForm.elements.wide.value = c.wide ? '1' : '0'; }
+  function renderCfg(s) {
+    if (s.config && s.config.updated_at !== cfg.updated_at) { cfg = s.config; if (!cfgDirty) fillCfg(cfg); if (mode === 'violence') buildLogic(); }
+    const live = s.camera && s.now - s.camera.last_seen <= 150000 && s.camera.violence, at = s.camera?.config_at;
+    const [k, t] = !live ? ['', 'Camera trong lớp chưa nối với web. Bạn vẫn lưu được, chương trình sẽ nhận cấu hình khi chạy.'] :
+      at == null ? ['bad', 'Chương trình trên laptop chưa nhận cấu hình từ web. Hãy tải lại bản mới theo phần “Cách nối camera phát hiện bạo lực với web”.'] :
+      at !== cfg.updated_at ? ['', 'Đã lưu, đang chờ chương trình trên laptop nhận (khoảng 30 giây).'] : ['ok', `Laptop đang dùng đúng cấu hình này: ngưỡng ${cfg.threshold}%, ${cfg.fps} khung/giây.`];
+    const e = $('#gs-cfg-state'); e.className = 'gs-cam ' + k; if (e.textContent !== t) e.textContent = t;
+    const slow = live && s.camera.working && s.camera.fps && s.camera.fps < cfg.fps * 0.7;
+    $('#gs-cfg-fps').textContent = slow ? `Laptop chỉ chạy được ${String(s.camera.fps).replace('.', ',')} khung/giây. Giảm số này hoặc chọn “Chỉ giữa hình”.` : 'Cao hơn thì laptop nóng và nặng hơn.';
+  }
+  async function saveCfg(ev) {
+    ev.preventDefault();
+    const bad = [...cfgForm.querySelectorAll('input')].find(i => i.value === '' || !Number.isFinite(i.valueAsNumber) || i.valueAsNumber < +i.min || i.valueAsNumber > +i.max), msg = $('#gs-cfg-msg');
+    if (bad) { msg.textContent = `${bad.labels[0].firstChild.textContent.trim()}: nhập từ ${bad.min.replace('.', ',')} đến ${bad.max}.`; bad.focus(); return; }
+    const v = k => cfgForm.elements[k].valueAsNumber;
+    msg.textContent = 'Đang lưu…';
+    try {
+      await api('/api/admin/safety/config', { threshold: v('threshold'), hold_s: v('hold_s'), ratio: v('ratio') / 100, fps: v('fps'), cooldown_s: v('cooldown_s'), wide: cfgForm.elements.wide.value === '1' });
+      cfgDirty = false; msg.textContent = 'Đã lưu.'; log('Đã lưu cấu hình phát hiện bạo lực'); refreshAlerts();
+    } catch (e) { msg.textContent = 'Chưa lưu được: ' + e.message; if (e.status === 401) checkLogin(); }
   }
   async function refreshDoor() {
     let k = 'bad', t = 'Không đọc được trạng thái.';
@@ -748,7 +811,7 @@ SCAI_DEMO.openSession();</script>
   }
   async function refreshAlerts() {
     const g = ++alertGen;
-    try { const s = await api('/api/admin/safety'), list = s.alerts || []; renderCamera(s); if (g === alertGen) announce(list); if (g === alertGen) renderAlerts(list); }
+    try { const s = await api('/api/admin/safety'), list = s.alerts || []; renderCamera(s); if (g === alertGen) renderCfg(s); if (g === alertGen) announce(list); if (g === alertGen) renderAlerts(list); }
     catch (e) { if (e.status === 401) checkLogin(); else renderCamera(null); }
   }
 
@@ -779,7 +842,12 @@ SCAI_DEMO.openSession();</script>
   $('#gs-sim').addEventListener('click', startSim);
   $('#gs-cmd').textContent = `python camera_ip_lop_hoc.py --camera "<link RTSP>" --seats cho_ngoi.json --model <thư mục mô hình> --web ${DEMO ? 'https://<địa chỉ web thật>' : location.origin} --show`;
   $('#gs-cmd1').textContent = 'python camera_ip_lop_hoc.py --camera "<link RTSP>" --setup-seats cho_ngoi.json';
-  $('#gs-copy').addEventListener('click', async () => { try { await navigator.clipboard.writeText($('#gs-cmd').textContent); log('Đã chép lệnh'); $('#gs-copy').textContent = 'Đã chép'; } catch { $('#gs-copy').textContent = 'Hãy chọn và chép bằng tay'; } });
+  const SITE = location.protocol === 'https:' && !DEMO ? location.origin : 'https://smartclassai-thpthothiky.netlify.app';
+  $('#gs-get').textContent = ['cd D:\\SCAI', ...['camera_ip_bao_luc.py', 'chay_giam_sat.bat'].map(f => `Invoke-WebRequest ${SITE}/tai-ve/${f} -OutFile ${f}`)].join('\n');
+  document.querySelectorAll('[data-copy]').forEach(b => b.addEventListener('click', async () => { try { await navigator.clipboard.writeText($('#' + b.dataset.copy).textContent); log('Đã chép lệnh'); b.textContent = 'Đã chép'; } catch { b.textContent = 'Hãy chọn và chép bằng tay'; } }));
+  cfgForm.addEventListener('submit', saveCfg);
+  cfgForm.addEventListener('input', () => { cfgDirty = true; $('#gs-cfg-msg').textContent = 'Có thay đổi chưa lưu.'; });
+  $('#gs-cfg-reset').addEventListener('click', () => { fillCfg(CFG_DEFAULT); cfgDirty = true; $('#gs-cfg-msg').textContent = 'Đã điền mặc định, bấm Lưu để áp dụng.'; });
   $('#gs-to-login').addEventListener('click', () => { try { sessionStorage.setItem('scai-next', 'giam-sat'); } catch {} });
   document.addEventListener('visibilitychange', () => { if (running) log(document.hidden ? '⚠ Trang bị ẩn: AI chạy chậm, có thể bỏ sót' : 'Trang hiện trở lại'); });
   ['#gs-threshold', '#gs-hold', '#gs-alert-labels', '#gs-model-url'].forEach(s => $(s).addEventListener('change', buildLogic));

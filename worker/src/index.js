@@ -500,16 +500,33 @@ async function recordSafetyAlert(env,eventId,label,confidence,duration,source){
 async function safetyList(env){
   const alerts=(await env.DB.prepare('SELECT id,ts,label,confidence,duration_ms,source,ack_at,note FROM safety_alerts ORDER BY ts DESC LIMIT 50').all()).results||[];
   const open=await env.DB.prepare('SELECT COUNT(*) AS n FROM safety_alerts WHERE ack_at IS NULL').first();
-  const cam=await env.DB.prepare('SELECT last_seen,working,violence FROM safety_camera WHERE id=1').first();
-  return respond({ok:true,alerts,open:open?.n||0,now:now(),camera:cam?{last_seen:cam.last_seen,working:!!cam.working,violence:!!cam.violence}:null});
+  const cam=await env.DB.prepare('SELECT last_seen,working,violence,fps,peak,config_at FROM safety_camera WHERE id=1').first();
+  return respond({ok:true,alerts,open:open?.n||0,now:now(),camera:cam?{last_seen:cam.last_seen,working:!!cam.working,violence:!!cam.violence,fps:cam.fps,peak:cam.peak,config_at:cam.config_at}:null,config:await readSafetyConfig(env)});
 }
-// Chương trình camera IP báo mỗi phút là còn chạy, để web không im lặng khi camera đã hỏng
+// Cấu hình phát hiện bạo lực: chỉnh trên trang Giám sát, chương trình camera IP và webcam trên web dùng chung
+const SAFETY_CONFIG = {threshold:75,hold_s:1.5,ratio:0.5,fps:5,cooldown_s:30,wide:true};
+const SAFETY_RANGE = {threshold:[50,99],hold_s:[0.5,10],ratio:[0.3,1],fps:[1,15],cooldown_s:[30,600]};
+async function readSafetyConfig(env){
+  const row=await env.DB.prepare('SELECT updated_at,config_json FROM safety_config WHERE id=1').first();
+  return {...SAFETY_CONFIG,...(row?JSON.parse(row.config_json):{}),updated_at:row?.updated_at??0};
+}
+async function safetyConfigSave(request,env){
+  if(!sameOrigin(request))return error(403,'Nguồn gửi không hợp lệ');
+  const b=await parseBody(request), c={};
+  for(const [k,[lo,hi]] of Object.entries(SAFETY_RANGE)){c[k]=num(b[k],lo,hi);if(c[k]===null)return error(400,`Cấu hình không hợp lệ: ${k} phải từ ${lo} đến ${hi}`);}
+  if(typeof b.wide!=='boolean')return error(400,'Cấu hình không hợp lệ: wide');
+  c.wide=b.wide;
+  await env.DB.prepare('INSERT INTO safety_config(id,updated_at,config_json) VALUES(1,?,?) ON CONFLICT(id) DO UPDATE SET updated_at=excluded.updated_at,config_json=excluded.config_json').bind(now(),JSON.stringify(c)).run();
+  await logAction(env,`Đổi cấu hình phát hiện bạo lực: ${c.threshold}%, ${c.hold_s} giây, ${c.fps} khung/giây`,null,'Đã lưu');
+  return respond({ok:true,config:await readSafetyConfig(env)});
+}
+// Chương trình camera IP báo mỗi 30 giây là còn chạy, để web không im lặng khi camera đã hỏng; nhận lại cấu hình mới nhất
 async function safetyHeartbeat(request,env){
   if(!sameOrigin(request))return error(403,'Nguồn gửi không hợp lệ');
   const b=await parseBody(request);
   if(typeof b.working!=='boolean'||typeof b.violence!=='boolean')return error(400,'Trạng thái không hợp lệ');
-  await env.DB.prepare('INSERT INTO safety_camera(id,last_seen,working,violence) VALUES(1,?,?,?) ON CONFLICT(id) DO UPDATE SET last_seen=excluded.last_seen,working=excluded.working,violence=excluded.violence').bind(now(),b.working?1:0,b.violence?1:0).run();
-  return respond({ok:true});
+  await env.DB.prepare('INSERT INTO safety_camera(id,last_seen,working,violence,fps,peak,config_at) VALUES(1,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET last_seen=excluded.last_seen,working=excluded.working,violence=excluded.violence,fps=excluded.fps,peak=excluded.peak,config_at=excluded.config_at').bind(now(),b.working?1:0,b.violence?1:0,num(b.fps,0,120),num(b.peak,0,100),num(b.config_at,0,Number.MAX_SAFE_INTEGER)).run();
+  return respond({ok:true,config:await readSafetyConfig(env)});
 }
 // Camera trong lớp: ô nào có người ngồi. Đối chiếu với nhận diện ở cửa (Camera AI OhStem/RFID) của phiên đang mở.
 async function seatsSave(request,env){
@@ -740,6 +757,7 @@ export default {
       if (method === 'GET' && url.pathname === '/api/admin/seats') return await seatsGet(env);
       if (method === 'POST' && url.pathname === '/api/admin/seats') return await seatsSave(request, env);
       if (method === 'POST' && url.pathname === '/api/admin/safety/heartbeat') return await safetyHeartbeat(request, env);
+      if (method === 'POST' && url.pathname === '/api/admin/safety/config') return await safetyConfigSave(request, env);
       if (method === 'POST' && url.pathname === '/api/admin/safety/ack') return await safetyAck(request, env);
       if (method === 'POST' && url.pathname === '/api/admin/command') {
         return await command(request,env);

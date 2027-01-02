@@ -108,5 +108,5 @@
     if (path === '/api/auth/login') { role = ''; ss('scai-demo-role', ''); ss('scai-demo-admin', '1'); return J(200, {}); }
     const res = handle((init.method || 'GET').toUpperCase(), path.slice('/api/lms/'.length), url.searchParams, b); save(); return res;
   };
-  document.getElementById('demo-reset')?.addEventListener('click', () => { for (const k of Object.keys(localStorage)) if (k.startsWith('scai-lms-') || k === KEY || k === 'scai-demo-safety') localStorage.removeItem(k); ss('scai-demo-role', ''); ss('scai-demo-admin', ''); location.href = location.pathname; });
+  document.getElementById('demo-reset')?.addEventListener('click', () => { for (const k of Object.keys(localStorage)) if (k.startsWith('scai-lms-') || k === KEY || k.startsWith('scai-demo-safety')) localStorage.removeItem(k); ss('scai-demo-role', ''); ss('scai-demo-admin', ''); location.href = location.pathname; });
 })();

@@ -13,3 +13,4 @@ ai_training/cho_ngoi*.jpg
 dist/
 .netlify/
 netlify/lib/migrations.gen.mjs
+ai_training/link_camera.txt

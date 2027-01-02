@@ -7,6 +7,8 @@ rmSync(at('dist/README.md'), {force: true});
 mkdirSync(at('dist/demo/'));
 for (const f of ['scai-v6-preview.html', 'hoc-tap.html', 'giam-sat.html']) cpSync(at('preview/' + f), at('dist/demo/' + f));
 cpSync(at('preview/scai-v6-preview.html'), at('dist/demo/index.html'));
+// Chương trình chạy trên laptop, trang Giám sát cho tải về
+for (const f of ['camera_ip_bao_luc.py', 'chay_giam_sat.bat']) cpSync(at('ai_training/' + f), at('dist/tai-ve/' + f));
 const files = readdirSync(at('worker/migrations/')).filter(f => f.endsWith('.sql')).sort();
 writeFileSync(at('netlify/lib/migrations.gen.mjs'), '// Tạo tự động bởi netlify/build.mjs\nexport default ' + JSON.stringify(files.map(f => readFileSync(at('worker/migrations/' + f), 'utf8')), null, 1) + ';\n');
 console.log(`dist/ xong, ${files.length} tệp SQL`);

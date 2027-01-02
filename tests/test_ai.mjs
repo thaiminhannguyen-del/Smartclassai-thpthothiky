@@ -7,7 +7,7 @@ await import('../worker/public/giam-sat-logic.js');
 const AI=globalThis.ScaiAI;
 const root=new URL('../',import.meta.url),sql=new DatabaseSync(':memory:');
 sql.exec('PRAGMA foreign_keys=ON;');
-for(const m of ['0001_lhtm.sql','0002_mqtt_config.sql','0003_attendance_sessions.sql','0004_v6_classroom.sql','0005_v6_ac.sql','0006_ai_safety.sql','0008_safety_camera.sql','0010_board2_safety.sql'])sql.exec(readFileSync(new URL(`worker/migrations/${m}`,root),'utf8'));
+for(const m of ['0001_lhtm.sql','0002_mqtt_config.sql','0003_attendance_sessions.sql','0004_v6_classroom.sql','0005_v6_ac.sql','0006_ai_safety.sql','0008_safety_camera.sql','0010_board2_safety.sql','0011_safety_config.sql'])sql.exec(readFileSync(new URL(`worker/migrations/${m}`,root),'utf8'));
 const DB={prepare(q){function stmt(args=[]){return {bind(...a){return stmt(a)},async first(){return sql.prepare(q).get(...args)||null},async all(){return {results:sql.prepare(q).all(...args)}},async run(){const r=sql.prepare(q).run(...args);return {meta:{changes:r.changes}}}};}return stmt();}};
 const env={DB,ASSETS:{fetch:async()=>new Response('static')},ADMIN_PASSWORD:'TEST_ONLY_PASSWORD',DEVICE_TOKEN:'TEST_ONLY_TOKEN'};
 const host='https://lhtm.example';let cookie='',n=0;
@@ -30,6 +30,17 @@ ck((await api('/api/admin/safety/heartbeat','POST',{working:true,violence:true},
 ck((await api('/api/admin/safety/heartbeat','POST',{working:true,violence:true})).status===200,'camera IP báo còn chạy');
 {const s=(await api('/api/admin/safety')).body;ck(s.camera.working===true&&s.camera.violence===true&&s.camera.last_seen===clock&&s.now===clock,'đọc trạng thái');}
 await api('/api/admin/safety/heartbeat','POST',{working:false,violence:false});ck((await api('/api/admin/safety')).body.camera.working===false,'mất tín hiệu camera');
+// ---- cấu hình phát hiện bạo lực
+{const C={threshold:70,hold_s:2,ratio:.6,fps:3,cooldown_s:60,wide:false},post=(b,o)=>api('/api/admin/safety/config','POST',b,o);
+const d0=(await api('/api/admin/safety')).body.config;ck(d0.threshold===75&&d0.hold_s===1.5&&d0.ratio===.5&&d0.fps===5&&d0.wide===true&&d0.updated_at===0,'cấu hình mặc định');
+ck((await post(C,{origin:'https://evil.example'})).status===403,'cấu hình: chặn trang lạ');
+for(const bad of [{threshold:10},{threshold:'70'},{fps:0},{fps:60},{hold_s:0},{ratio:1.2},{cooldown_s:5},{wide:1}])ck((await post({...C,...bad})).status===400,'cấu hình sai');
+ck((await api('/api/admin/safety')).body.config.updated_at===0,'cấu hình sai không được lưu');
+clock+=1000;ck((await post(C)).body.config.threshold===70,'lưu cấu hình');
+const h=(await api('/api/admin/safety/heartbeat','POST',{working:true,violence:true,fps:2.9,peak:41.5,config_at:0})).body;ck(h.config.fps===3&&h.config.updated_at===clock,'chương trình nhận cấu hình mới');
+const s=(await api('/api/admin/safety')).body.camera;ck(s.fps===2.9&&s.peak===41.5&&s.config_at===0,'web thấy tốc độ và cấu hình đang dùng');
+await api('/api/admin/safety/heartbeat','POST',{working:true,violence:true});ck((await api('/api/admin/safety')).body.camera.config_at===null,'bản chương trình cũ: chưa nhận cấu hình');
+const keep=cookie;cookie='';ck((await post(C)).status===401,'cấu hình cần đăng nhập');cookie=keep;}
 // ---- điểm danh
 ck((await api('/api/admin/ai-attendance','POST',{event_id:'abcdef1',label:'chi_kien',confidence:99})).status===409,'chưa mở phiên → 409');
 const sid='11111111-2222-4333-8444-555555555555';
@@ -88,7 +99,7 @@ for(t=0;t<3000;t+=200)ck(tr.update(t%400?P(.95,.05):P(.5,.5),t)===null,'nhấp n
 tr=AI.makeAttendanceTracker({threshold:90,holdMs:600,allowed:new Set(['chi_kien'])});
 for(t=0;t<2000;t+=200)ck(tr.update(P(.02,.98),t)===null,'lớp người lạ không bao giờ điểm danh');
 const V=p=>[{label:'binh_thuong',p:1-p},{label:'Bao luc',p}];
-let d=AI.makeViolenceDetector({threshold:80,holdMs:2000,alertLabels:['bao_luc']}),alerts=[];
+let d=AI.makeViolenceDetector({threshold:80,holdMs:2000,minRatio:.7,alertLabels:['bao_luc']}),alerts=[];
 for(t=0;t<=10000;t+=200){const a=d.update(V(t===3000?.99:.1),t);if(a)alerts.push(a);}
 ck(alerts.length===0,'một khung nhiễu không gây cảnh báo');
 for(t=10000;t<=13000;t+=200){const a=d.update(V(.92),t);if(a)alerts.push(a);}
@@ -97,6 +108,7 @@ for(t=13200;t<=30000;t+=200){const a=d.update(V(.95),t);if(a)alerts.push(a);}
 ck(alerts.length===1,'chờ 30 giây giữa 2 cảnh báo');
 for(t=30200;t<=46000;t+=200){const a=d.update(V(.95),t);if(a)alerts.push(a);}
 ck(alerts.length===2,'sau 30 giây cảnh báo lại nếu vẫn tiếp diễn');
+for(const step of [200,510,900]){d=AI.makeViolenceDetector();let k=0;for(t=0;t<=6000;t+=step)if(d.update(V(.9),t))k++;ck(k===1,'mặc định 75%/1,5 giây, máy chậm '+step+' ms mỗi khung vẫn cảnh báo');}
 ck(AI.resolveModelUrls('https://teachablemachine.withgoogle.com/models/AbC123/').model==='https://teachablemachine.withgoogle.com/models/AbC123/model.json','link Teachable Machine');
 ck(AI.resolveModelUrls('https://x.example/models/bao-luc/model.json').metadata==='https://x.example/models/bao-luc/metadata.json','link model.json');
 assert.throws(()=>AI.resolveModelUrls('javascript:alert(1)'));n++;
