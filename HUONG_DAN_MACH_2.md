@@ -67,7 +67,9 @@ Thử: cho mạch 2 thấy lửa, cửa phải mở và còi kêu. Sau đó rút
 | Khói và nhiệt độ tăng nhanh cùng lúc | kêu dồn dập | đỏ |
 
 Giáo viên đăng nhập, vào **Cảnh báo** để "Tắt còi 2 phút" hoặc "Thử còi 2 giây". Hết 2 phút mà vẫn còn nguy hiểm, hoặc tình hình nặng hơn, còi kêu lại.
-**Đang có lửa thì không tắt còi được từ web.** Giờ hoạt động nhóm có thể dùng "Tắt còi 2 phút", hoặc tăng ngưỡng đèn đỏ độ ồn trong **Cài đặt** (còi nhắc trật tự dùng chung ngưỡng này).
+**Đang có lửa thì không tắt còi được từ web.** Giờ hoạt động nhóm có thể dùng "Tắt còi 2 phút".
+
+**Còi nhắc trật tự** có ô riêng ở trang **Tổng quan** (cần đăng nhập): kéo thanh để chỉnh mức ồn làm còi kêu, hoặc bấm **Tắt (giờ ra chơi)** để tắt hẳn đến khi bật lại. Tắt nhắc ồn không ảnh hưởng còi báo lửa. Mạch vừa khởi động thì mặc định là bật cho đến khi nhận được cài đặt từ web.
 
 ## Chỉnh ngưỡng bằng số đo thật
 

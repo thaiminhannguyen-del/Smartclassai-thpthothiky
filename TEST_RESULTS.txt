@@ -42,3 +42,5 @@ AI (14/12/2026): PASS 68 assertions tests/test_ai.mjs (SQLite). Browser test wit
 02/01/2027 - Coi nhac trat tu: bip deu den khi lop trat tu hon, chi nghe lop giua cac tieng bip: PASS 65 test_device_board2; 74 test_v6. Mach that: NOT TESTED.
 02/01/2027 - Cau hinh bao luc tren trang Giam sat: PASS 109 test_ai; 18 test_camera_ip (chay tron camera_ip_bao_luc.py voi video va mo hinh gia, doi cau hinh tren web khi dang chay); 22 test_safety_browser; 51 test_netlify; 133 test_boards_web; 3262 test_worker; 74 test_v6; 38 test_board2; 41 test_zalo; 97 test_lms; 43 test_lms_browser. Camera that, laptop Windows that: NOT TESTED.
 02/01/2027 - Thong bao diem danh va bat thuong qua Zalo, Telegram, email: PASS 86 test_notify; 51 test_netlify; 47 test_lms_browser; 3262 test_worker; 74 test_v6; 109 test_ai; 38 test_board2; 97 test_lms; 133 test_boards_web. Gui tin that qua Zalo, Telegram, Gmail: NOT TESTED.
+
+02/01/2027 - Chinh muc on + cong tac coi nhac trat tu tren web: PASS 71 test_device_board2; 142 test_boards_web; 38 test_board2; 74 test_v6; 41 test_two_boards; Chromium. Mach that: NOT TESTED.

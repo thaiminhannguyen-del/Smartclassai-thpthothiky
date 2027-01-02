@@ -98,3 +98,5 @@
 .v6-room-map{padding:12px}
 .v6-table-wrap.card{padding:6px 12px}
 @media(max-width:540px){.v6-health,.v6-side,.v6-settings,.v6-mat,.v6-form-card,[id^="v6-"] > .card{padding:16px}}
+.v6-noise{padding:22px;margin-bottom:18px}.v6-noise-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;margin:10px 0;font-weight:600}.v6-noise-row input{flex:1 1 180px;min-height:44px;accent-color:#f0c35a}.v6-noise-row output{min-width:52px;font-size:20px}
+@media(max-width:540px){.v6-noise{padding:16px}}

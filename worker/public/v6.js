@@ -6,7 +6,7 @@
   const $ = s => document.querySelector(s);
   const S = window.SCAI_STATE || (window.SCAI_STATE = {isAdmin:false,status:null,controls:null,page:'overview'});
   let settings = null, chartMetric = 'temperature', chartHours = 24, chartPoints = [], roomSel = 'light', evacTimer = null, toastTimer = null;
-  const DEF = {light_threshold:30,fan_temp_threshold:30,co2_warn:1000,noise_yellow:55,noise_red:70,air_warn:35,sound_yellow:20,sound_red:40,smoke_threshold:40,temp_rise:2,temp_good_min:25,temp_good_max:30,light_good:40,w_temp:25,w_light:25,w_co2:25,w_noise:25,light_watts:160,fan_watts:120,ac_temp_threshold:33,ac_watts:1000,price:2000,session_hours:8};
+  const DEF = {light_threshold:30,fan_temp_threshold:30,co2_warn:1000,noise_yellow:55,noise_red:70,air_warn:35,sound_yellow:20,sound_red:40,noise_buzzer:1,smoke_threshold:40,temp_rise:2,temp_good_min:25,temp_good_max:30,light_good:40,w_temp:25,w_light:25,w_co2:25,w_noise:25,light_watts:160,fan_watts:120,ac_temp_threshold:33,ac_watts:1000,price:2000,session_hours:8};
   const METRICS = {temperature:['Nhiệt độ','°C',1],humidity:['Độ ẩm','%',0],light_pct:['Ánh sáng','%',0],air_pct:['Không khí MQ-135','%',0],sound_pct:['Độ ồn','%',0],co2_ppm:['CO₂','ppm',0],noise_db:['Tiếng ồn','dB',0],smoke_pct:['Khói/gas MQ-2','%',0]};
 
   /* ---------- tiện ích ---------- */
@@ -54,10 +54,34 @@
   const noiseLevel = n => !n ? null : n.v >= n.r ? 'r' : n.v >= n.y ? 'y' : 'g';
   const noData = () => S.status?.safety_online ? 'Chưa có số đo' : S.status?.safety_seen ? 'Mạch an toàn ngoại tuyến' : online() ? 'Chưa lắp cảm biến' : 'Ngoại tuyến';
 
+  /* ---------- nhắc trật tự: mức ồn + công tắc (giờ ra chơi) ---------- */
+  function renderNoise() {
+    const box = $('#v6-noise'); if (!box) return;
+    const st = S.status; box.hidden = !(S.isAdmin && st?.safety_seen);
+    if (box.hidden || document.activeElement?.id === 'v6-noise-level') return;
+    const c = cfg(), on = !!c.noise_buzzer;
+    box.innerHTML = `<div class="tile-head"><h3>Còi nhắc trật tự</h3><span class="v6-badge ${on ? 'ok' : 'mut'}">${on ? 'Đang bật' : 'Đang tắt'}</span></div>
+      <p class="muted-note">${on ? 'Lớp ồn từ mức này thì còi kêu đến khi trật tự hơn.' : 'Còi không nhắc ồn cho đến khi bạn bật lại. Còi báo lửa vẫn kêu.'}</p>
+      <label class="v6-noise-row"><span>Mức ồn làm còi kêu</span><input type="range" id="v6-noise-level" min="5" max="100" step="1" value="${esc(c.sound_red)}"><output id="v6-noise-out">${fmt(c.sound_red)}%</output></label>
+      <p class="muted-note">Tiếng ồn hiện tại: <b>${st.sound_pct != null ? fmt(st.sound_pct) + '%' : '—'}</b></p>
+      <div class="v6-seg"><button type="button" class="${on ? 'primary-button' : 'secondary-button'} compact" id="v6-noise-on">Bật nhắc ồn</button><button type="button" class="${on ? 'secondary-button' : 'primary-button'} compact" id="v6-noise-off">Tắt (giờ ra chơi)</button></div>`;
+  }
+  async function saveNoise(body) {
+    try { settings = (await post('/api/admin/settings', body)).settings; notify('Đã lưu. Mạch 2 nhận sau vài giây.'); } catch (err) { notify(err.message); }
+    renderNoise(); renderOverview();
+  }
+  document.addEventListener('input', e => { if (e.target.id === 'v6-noise-level') $('#v6-noise-out').textContent = e.target.value + '%'; });
+  document.addEventListener('change', e => {
+    if (e.target.id !== 'v6-noise-level') return;
+    const v = Number(e.target.value); e.target.blur();
+    saveNoise({sound_red:v, sound_yellow:Math.min(cfg().sound_yellow, Math.max(1, Math.round(v / 2)))});   // mức vàng luôn thấp hơn mức đỏ
+  });
+
   /* ---------- tổng quan: sức khỏe + cảm biến bổ sung + băng báo cháy ---------- */
   function renderOverview() {
     const st = S.status, c = cfg(), box = $('#v6-health'), chip = $('#v6-health-chip'), ex = $('#v6-extra-sensors');
     if (!box) return;
+    renderNoise();
     if (!online()) { chip.textContent = 'Ngoại tuyến'; box.innerHTML = '<p class="muted-note">Chưa có số đo thật nên chưa tính điểm.</p>'; }
     else {
       const h = health(st, c), col = h.score >= 80 ? 'var(--v6-ok)' : h.score >= 60 ? 'var(--v6-warn)' : 'var(--v6-bad)';
@@ -402,7 +426,7 @@
   addEventListener('scai:status', () => { const s = S.status, k = s ? [s.alarm_level, s.buzzer_on, s.safety_online, s.flame, s.air_bad].join() : ''; if (k !== alertSig) { alertSig = k; if (S.page === 'alerts') void renderAlerts(); } });
   addEventListener('scai:safety', () => { const b = $('#v6-safety'); if (!b) return; const n = S.isAdmin ? S.safetyOpen || 0 : 0; b.hidden = !n; $('#v6-safety-n').textContent = n; });
   addEventListener('scai:status', () => { renderAcTile(); renderFire(); renderHome(); renderOvHero(); if (S.page === 'overview') renderOverview(); if (S.page === 'room') renderRoom(); if (S.page === 'devices') renderDevices(); });
-  addEventListener('scai:controls', () => { renderAcTile(); renderOvHero(); if (S.page === 'room') renderRoom(); if (S.page === 'devices') renderDevices(); });
+  addEventListener('scai:controls', () => { renderNoise(); renderAcTile(); renderOvHero(); if (S.page === 'room') renderRoom(); if (S.page === 'devices') renderDevices(); });
   function openLogin() { const b = document.querySelector('#auth-toggle'); if (b && !S.isAdmin) b.click(); }
 
   document.addEventListener('click', async e => {
@@ -423,6 +447,8 @@
     if (el.dataset.v6Safe) { try { await post('/api/admin/evac', {action:'mark', student_id:el.dataset.v6Safe}); renderEvac(); } catch (err) { notify(err.message); } return; }
     switch (el.id) {
       case 'v6-lcd-send': { const raw = $('#v6-lcd-in').value, v = raw.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').replace(/[^ -~]/g, '').slice(0, 32).trim(); if (!v) return notify('Nhập dòng chữ'); try { await post('/api/admin/command', {target:'lcd', value:v}); notify('Đã gửi lên LCD, chờ mạch xác nhận'); $('#v6-lcd-in').value = ''; } catch (err) { notify(err.message); } return; }
+      case 'v6-noise-on': return saveNoise({noise_buzzer:1});
+      case 'v6-noise-off': return saveNoise({noise_buzzer:0});
       case 'v6-chart-export': { const [l, u, d] = METRICS[chartMetric]; return csv(`${chartMetric}-${chartHours}h.csv`, [['Thời điểm', `${l} (${u})`], ...chartPoints.map(p => [dt(p.t), fmt(p.v, d)])]); }
       case 'v6-log-export': return csv('nhat-ky-thao-tac.csv', [['Thời điểm', 'Người thực hiện', 'Thao tác', 'Kết quả'], ...logCache.map(l => [dt(l.ts), l.actor, l.action, l.result])]);
       case 'v6-att-export': return exportAttendance();

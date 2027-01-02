@@ -43,6 +43,7 @@ FLAME_ON_VALUE = 0       # Mach that 02/01/2027: KHONG co lua ma chan doc 1, nen
 BUZZER_HZ = 2500         # Coi OhStem can tin hieu PWM khoang 2,5 kHz moi keu. Coi chi can bat/tat: doi thanh 0.
 SMOKE_THRESHOLD = 40     # %; web gui nguong moi xuong
 NOISE_LIMIT = 40         # %; on trung binh 5 giay tu muc nay -> nhac trat tu (web gui nguong moi xuong)
+NOISE_ON = True          # nhac trat tu: bat/tat tren web (vd gio ra choi). Tat thi coi bao lua van keu
 NOISE_BEEP_MS = 500      # lop on: keu 0,5 giay...
 NOISE_CYCLE_MS = 1500    # ...moi 1,5 giay, lap lai den khi lop trat tu hon. Khoang im de nghe lop (micro nghe ca tieng coi)
 MQ_WARMUP_MS = 60000     # MQ-2/MQ-135 can nong len; truoc do khong dung so do
@@ -170,6 +171,9 @@ def close_sound_second():
 def noise_step(tick):
     # On 5 giay -> bip lien tuc den khi lop trat tu hon. Tra ve True neu dang nhac.
     level = state['sound_pct']
+    if not NOISE_ON:
+        state['noise_tick'] = None
+        return False
     if state['noise_tick'] is None:
         if level is None or len(sound_peaks) < 5 or level < NOISE_LIMIT: return False
         state['noise_tick'] = tick
@@ -509,7 +513,7 @@ def snapshot():
 
 
 def handle_sync_result(data, result):
-    global SMOKE_THRESHOLD, NOISE_LIMIT
+    global SMOKE_THRESHOLD, NOISE_LIMIT, NOISE_ON
     if not isinstance(result, dict) or result.get('ok') is not True: raise OSError('Web did not accept sync')
     tick = time.ticks_ms()
     link_from_web(result, tick)
@@ -520,6 +524,8 @@ def handle_sync_result(data, result):
     if isinstance(s, (int, float)) and not isinstance(s, bool) and 1 <= s <= 100: SMOKE_THRESHOLD = s
     n = cfg.get('sound_red') if isinstance(cfg, dict) else None
     if isinstance(n, (int, float)) and not isinstance(n, bool) and 1 <= n <= 100: NOISE_LIMIT = n
+    on = cfg.get('noise_buzzer') if isinstance(cfg, dict) else None
+    if on in (0, 1): NOISE_ON = bool(on)
     sent = [x['id'] for x in data['acks']]
     pending_acks[:] = [x for x in pending_acks if x['id'] not in sent]
     commands = result.get('commands')
