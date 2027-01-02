@@ -54,6 +54,14 @@ npx.cmd wrangler deploy --config wrangler.jsonc --keep-vars
 
 Migration `0010_board2_safety.sql` chỉ thêm cột. Phải chạy trước khi deploy.
 
+Khóa `DEVICE_TOKEN` trong hai mạch phải giống hệt khóa đã lưu trên Cloudflare. Nếu không chắc, đặt lại rồi dán khóa khi được hỏi:
+
+```powershell
+npx.cmd wrangler secret put DEVICE_TOKEN --config wrangler.jsonc
+```
+
+Serial báo lỗi 401 nghĩa là khóa không khớp. Trang Netlify là bản demo với số liệu giả lập; hai mạch gửi số đo về địa chỉ `WORKER_URL` (Cloudflare).
+
 Sau đó mở `ohstem/main_mach_2.py` trong OhStem App, điền `WIFI_SSID`, `WIFI_PASSWORD`, `DEVICE_TOKEN` (**giống mạch 1**), rồi nạp vào **mạch 2**.
 Giữ nguyên `DEVICE_ID = 'lhtm-yolo-uno-2'`.
 
@@ -91,4 +99,4 @@ Ngưỡng có sẵn (khói 40 %, không khí 35 %, ồn 20/40 %) chỉ là đi�
 - Hiện **chưa có cảm biến khói**, nên đừng ghi là hệ thống phát hiện khói. Cháy âm ỉ chưa có ngọn lửa sẽ không được phát hiện.
 - Đây là mô hình học tập, không thay thế hệ thống PCCC đạt chuẩn.
 
-Kiểm thử: `python tests/test_two_boards.py`, `python tests/test_device_board2.py` và `node --experimental-sqlite tests/test_board2.mjs` (phần cứng giả lập; **chưa chạy trên mạch thật**).
+Kiểm thử: `python tests/test_boards_web.py` (hai mạch với mã máy chủ thật), `python tests/test_two_boards.py`, `python tests/test_device_board2.py` và `node --experimental-sqlite tests/test_board2.mjs` (phần cứng giả lập; **chưa chạy trên mạch thật**).

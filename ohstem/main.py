@@ -1,5 +1,6 @@
 # SCAI V6 HTTPS - YOLO UNO / OhStem - current hardware (V5 pins unchanged)
-# V6: nhan nguong tu web, hien chu tu web len LCD, gui them cam bien khi lap (CO2, on, MQ-2, lua).
+# V6: nhan nguong tu web, hien chu tu web len LCD. Lua, khong khi, do on, coi nam o MACH 2 (main_mach_2.py);
+# hai mach trao doi qua cung Wi-Fi: mach 2 thay lua thi mach nay mo cua D13 va giu mo.
 # D3 light, D7 fan, D13 RFID door, D12 trash lid, A3/A2 ultrasonic.
 # A0 RGB (4), A1 light, D9 OFF, D10 ON; LCD1602, RFID, DHT20 I2C.
 # Do not share this configured file. DEVICE_TOKEN must match the deployed Worker.
@@ -84,10 +85,7 @@ LCD_MSG_MS = 30000
 
 
 def extra_readings():
-    # V6: cam bien de xuat trong bao cao (CO2, am thanh, MQ-2, lua) CHUA LAP tren mach hien tai.
-    # Khi lap that, doc gia tri va tra ve o day; khoa nao khong co thi bo trong (web ghi "Chua lap").
-    # Vi du (chan chi la minh hoa, chon chan con trong khi lap):
-    #   return {'smoke_pct': mq2.read_analog_percent(), 'flame': flame.read_digital() == 0}
+    # Cho lap them cam bien vao CHINH mach nay. Lua, khong khi, do on da o mach 2: khong khai bao lai o day.
     return {}
 pending_scans = []
 attendance_session = None
