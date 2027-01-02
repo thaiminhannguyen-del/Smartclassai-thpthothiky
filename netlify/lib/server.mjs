@@ -60,6 +60,8 @@ export function createServer({store, migrations, vars}) {
         if (board && res.status === 200) {
           const r = await res.json();
           res = json({...r, idle: !r.alarm_level && !r.commands?.length && !await seen});
+          // Ghi rõ độ dài để mạch đọc đủ rồi dừng, không phải chờ máy chủ đóng kết nối (mạch thật có thể báo lỗi lúc đó và mất lệnh)
+          const text = await res.text(); res = new Response(text, {status: 200, headers: {...Object.fromEntries(res.headers), 'content-length': String(new TextEncoder().encode(text).length)}});
         } else await seen;
         return res;
       } catch (e) {

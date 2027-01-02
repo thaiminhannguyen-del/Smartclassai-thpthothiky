@@ -308,7 +308,7 @@ def post_https_json(payload):
         conn = ssl.wrap_socket(sock, server_hostname=host)
         # SSL on this YOLO UNO firmware does not expose settimeout().
         # Timeout is set on the raw socket before ssl.wrap_socket().
-        request = ('POST /{} HTTP/1.0\r\nHost: {}\r\nAccept: application/json\r\n'
+        request = ('POST /{} HTTP/1.1\r\nHost: {}\r\nAccept: application/json\r\n'
                    'Accept-Encoding: identity\r\nContent-Type: application/json\r\n'
                    'X-Device-Key: {}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n').format(
                     path, host, DEVICE_TOKEN, len(body)).encode('utf-8')
@@ -351,12 +351,16 @@ def post_https_json(payload):
             if n < 0 or n > max_body: raise ValueError('Response too large')
             data = _read_exact(conn, n)
         else:
-            # HTTP/1.0 request asks server to close its connection.
-            while len(data) < max_body:
-                block = conn.read(min(2048, max_body - len(data)))
+            # Khong biet do dai: doc tung byte va dung khi du JSON, khong cho may chu dong ket noi.
+            # Tren mach that, lan doc luc may chu dong co the bao loi va lam mat ca cau tra loi (ke ca lenh tren web).
+            while True:
+                if len(data) == max_body: raise ValueError('Response too large')
+                block = conn.read(1)
                 if not block: break
                 data += block
-            if len(data) == max_body: raise ValueError('Response too large')
+                if block == b'}':
+                    try: return json.loads(data.decode('utf-8'))
+                    except ValueError: pass
         return json.loads(data.decode('utf-8'))
     finally:
         try: conn.close()
