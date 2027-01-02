@@ -22,6 +22,7 @@ Giao diện, máy chủ API và dữ liệu đều nằm ở https://smartclassa
 2. Merge pull request vào `main`. Netlify tự đăng bản mới. Thêm hoặc đổi biến sau khi đăng thì phải bấm **Trigger deploy** một lần.
 3. Mở `https://smartclassai-thpthothiky.netlify.app/api/health`. Thấy `"ok":true` là xong. Mục nào `false` là còn thiếu mục đó.
 4. Nạp lại **cả hai mạch** (`ohstem/main.py`, `ohstem/main_mach_2.py`). Địa chỉ nằm ở dòng `WEB_URL`. Serial in `HTTPS sync OK` là mạch 1 đã gửi được; `Web HTTP 401` là sai khóa, `Web HTTP 503` là thiếu biến môi trường.
+   Không vào được Wi-Fi thì Serial in lý do (sai mật khẩu, không thấy Wi-Fi) và danh sách Wi-Fi mạch nhìn thấy. Mạch chỉ bắt được Wi-Fi 2,4 GHz.
 
 Dữ liệu cũ trên Cloudflare **không tự chuyển sang**: điểm danh, tài khoản học sinh và cài đặt bắt đầu lại từ đầu. Muốn giữ lịch sử thì xuất Excel từ web cũ trước khi tắt.
 

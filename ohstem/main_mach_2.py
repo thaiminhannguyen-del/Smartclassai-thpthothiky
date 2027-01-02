@@ -326,15 +326,50 @@ def wifi_connected():
     except Exception: return False
 
 
+# Ma loi cua ESP32 khi khong vao duoc Wi-Fi
+WIFI_REASONS = {2: 'sai mat khau?', 15: 'sai mat khau?', 200: 'song yeu', 201: 'KHONG THAY Wi-Fi nay: kiem tra ten, mach chi bat duoc 2.4 GHz',
+                202: 'SAI MAT KHAU', 203: 'bo phat tu choi', 204: 'SAI MAT KHAU hoac song yeu', 205: 'ket noi that bai',
+                210: 'kieu bao mat khong hop', 211: 'kieu bao mat khong hop', 212: 'song qua yeu'}
+wifi_scanned = False
+
+
+def wifi_list():
+    # Liet ke mot lan cac Wi-Fi mach nhin thay. Quet chan chuong trinh vai giay nen bo qua khi dang co lua hoac cua dang mo.
+    global wifi_scanned
+    if wifi_scanned or state.get('flame') or state.get('fire') or state.get('door_deadline') is not None or state.get('trash_open'): return
+    wifi_scanned = True
+    try: print('Wi-Fi mach nhin thay:', [x[0].decode('utf-8', 'ignore') if isinstance(x[0], bytes) else x[0] for x in wifi.scan()])
+    except Exception as exc: print('WiFi scan:', exc)
+
+
 async def join_wifi():
     if wifi_connected(): return True
     wifi.active(True)
+    # Ngat lan noi cu truoc; goi connect() khi con dang noi se bao "Wifi Internal Error" va che mat loi that.
+    try: wifi.disconnect()
+    except Exception: pass
+    await asleep_ms(300)
+    try: wifi.config(reconnects=2)   # thu xong 3 lan thi dung, khi do status() moi cho biet ly do
+    except Exception: pass
     try: wifi.connect(WIFI_SSID, WIFI_PASSWORD)
-    except Exception as exc: print('WiFi connect:', exc)
+    except Exception as exc:
+        print('WiFi connect:', exc)
+        try: wifi.active(False)   # tat han de lan sau bat lai tu dau
+        except Exception: pass
+        return False
+    code = None
     for _ in range(30):
         if wifi_connected(): return True
         await asleep_ms(500)
-    return wifi_connected()
+        try: code = wifi.status()
+        except Exception: pass
+        if code in WIFI_REASONS: break
+    if wifi_connected(): return True
+    print('WiFi that bai, ten =', repr(WIFI_SSID), '| ma', code, WIFI_REASONS.get(code, 'chua ro ly do'))
+    try: wifi.disconnect()
+    except Exception: pass
+    wifi_list()
+    return False
 
 
 # ===== HAI MACH NOI CHUYEN TRUC TIEP (phan nay GIONG HET nhau o main.py va main_mach_2.py) =====
