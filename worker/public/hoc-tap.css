@@ -44,3 +44,4 @@ a{color:var(--blue);font-weight:700}.top a{color:#fff;margin-left:auto;font-size
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 .top a,.top button{white-space:nowrap;flex:none}@media(max-width:480px){.top>div{gap:10px}.top b{font-size:14px}.top a{font-size:14px}.top button{padding:8px 11px;font-size:14px}.top img{width:36px;height:36px}}
 ol{margin:0;padding-left:22px;display:grid;gap:8px}
+summary{cursor:pointer;min-height:32px}details[open]>*{margin-top:10px}details[open]>summary{margin-top:0}.plist>.item{display:grid;border:1.5px solid var(--line);margin-bottom:12px;padding:14px;align-items:stretch}

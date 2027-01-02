@@ -1,7 +1,7 @@
 /* LHTM secure API: runs on Netlify Functions (netlify/), SQLite in Netlify Blobs.
    No students/attendance data on public endpoints, no secrets in static HTML.
    Do not use UID alone as strong authentication for physical access. */
-import {notify, zaloWebhook} from './zalo.js';
+import {notify, botWebhook, emailPage} from './notify.js';
 import {handleLms, lmsUser, endLmsSession} from './lms.js';
 const CLASS = Object.freeze([
   ['chi_kien','Dư Chí Kiên','EB:B2:4B:05'],
@@ -234,6 +234,14 @@ async function status(env) {
 async function openSession(env) {
   return env.DB.prepare('SELECT * FROM attendance_sessions WHERE ended_at IS NULL').first();
 }
+// Kết thúc phiên: gửi kết quả cho giáo viên và quản trị. Phiên không có ai là phiên thử, không gửi.
+async function notifyAttendance(env,id) {
+  const s=await env.DB.prepare('SELECT class_date FROM attendance_sessions WHERE id=?').bind(id).first();
+  const here=new Set(((await env.DB.prepare('SELECT student_id FROM attendance_presence WHERE session_id=?').bind(id).all()).results||[]).map(r=>r.student_id));
+  const missing=CLASS.filter(c=>!here.has(c[0])).map(c=>c[1]), day=s.class_date.split('-').reverse().slice(0,2).join('/');
+  if(missing.length===CLASS.length)return;
+  await notify(env,'staff',`Smart Class AI: điểm danh ngày ${day}, có mặt ${CLASS.length-missing.length}/${CLASS.length}. ${missing.length?`Chưa ghi nhận: ${missing.join(', ')}. Hệ thống có thể bỏ sót, thầy cô kiểm tra lại trước khi báo phụ huynh.`:'Cả lớp có mặt.'}`,{key:'attendance:'+id,now:now(),topic:'attendance',subject:`Điểm danh ngày ${day}: có mặt ${CLASS.length-missing.length}/${CLASS.length}`});
+}
 async function changeSession(request,env) {
   if (!sameOrigin(request)) return error(403,'Nguồn gửi không hợp lệ');
   const b=await parseBody(request);
@@ -246,7 +254,7 @@ async function changeSession(request,env) {
     await logAction(env,'Bắt đầu phiên điểm danh',null,'Đã mở');
   } else {
     const r=await env.DB.prepare('UPDATE attendance_sessions SET ended_at=MAX(started_at,?) WHERE id=? AND ended_at IS NULL').bind(now(),b.session_id).run();
-    if (r?.meta?.changes ?? r?.changes) await logAction(env,'Kết thúc phiên điểm danh',null,'Đã đóng');
+    if (r?.meta?.changes ?? r?.changes) { await logAction(env,'Kết thúc phiên điểm danh',null,'Đã đóng'); await notifyAttendance(env,b.session_id); }
   }
   return respond({ok:true,active:await openSession(env)});
 }
@@ -493,7 +501,7 @@ async function recordSafetyAlert(env,eventId,label,confidence,duration,source){
   if(recent)return {id:recent.id,merged:true};
   const r=await env.DB.prepare('INSERT OR IGNORE INTO safety_alerts(event_id,ts,label,confidence,duration_ms,source) VALUES(?,?,?,?,?,?)').bind(eventId,t,label,confidence,Math.round(duration||0),source).run();
   if(r?.meta?.changes ?? r?.changes)await logAction(env,`Cảnh báo AI: ${label} (${Math.round(confidence)}%)`,null,'Chờ giáo viên kiểm tra',source==='camera'?'Camera AI OhStem':'Camera AI (web)');
-  await notify(env,'staff',`⚠ Smart Class AI: camera trong lớp nghi có xô xát lúc ${new Date(t+7*3600e3).toISOString().slice(11,16)}. Thầy cô đến kiểm tra ngay, AI có thể báo nhầm.`,{key:'violence',windowMs:5*60e3,now:t});
+  await notify(env,'staff',`⚠ Smart Class AI: camera trong lớp nghi có xô xát lúc ${new Date(t+7*3600e3).toISOString().slice(11,16)}. Thầy cô đến kiểm tra ngay, AI có thể báo nhầm.`,{key:'violence',windowMs:5*60e3,now:t,topic:'alert',subject:'Cảnh báo: camera nghi có xô xát'});
   const row=await env.DB.prepare('SELECT id FROM safety_alerts WHERE event_id=?').bind(eventId).first();
   return {id:row?.id??null,merged:false};
 }
@@ -574,13 +582,16 @@ async function updateSafety(env, cfg, t, prevLevel) {
   }
   if (fireNow.level > prevLevel) {
     await env.DB.prepare('INSERT INTO alarms(ts,level,reasons) VALUES(?,?,?)').bind(t, fireNow.level, fireNow.reasons.join(', ')).run();
-    await notify(env, 'staff', `${fireNow.level === 2 ? '🔥 BÁO CHÁY' : '⚠ Cảnh báo sớm nguy cơ cháy'} trong lớp: ${fireNow.reasons.join(', ')}. Kiểm tra và đưa học sinh ra ngoài nếu cần.`, {key: 'fire' + fireNow.level, windowMs: 5 * 60e3, now: t});
+    await notify(env, 'staff', `${fireNow.level === 2 ? '🔥 BÁO CHÁY' : '⚠ Cảnh báo sớm nguy cơ cháy'} trong lớp: ${fireNow.reasons.join(', ')}. Kiểm tra và đưa học sinh ra ngoài nếu cần.`, {key: 'fire' + fireNow.level, windowMs: 5 * 60e3, now: t, topic: 'alert', subject: fireNow.level === 2 ? 'BÁO CHÁY trong lớp' : 'Cảnh báo sớm nguy cơ cháy'});
   }
   // Không khí kém: báo lên web một lần mỗi đợt, hết báo khi xuống dưới ngưỡng 5 %
   const bad = x.air_pct != null && x.air_pct >= cfg.air_warn - (second?.air_bad ? 5 : 0);
   if (second && bad !== !!second.air_bad) {
     await env.DB.prepare('UPDATE telemetry SET air_bad=? WHERE device_id=?').bind(bool(bad), SAFETY_ID).run();
-    if (bad) await env.DB.prepare('INSERT INTO alarms(ts,level,reasons) VALUES(?,0,?)').bind(t, `Không khí kém (${Math.round(x.air_pct)}%), nên mở cửa sổ`).run();
+    if (bad) {
+      await env.DB.prepare('INSERT INTO alarms(ts,level,reasons) VALUES(?,0,?)').bind(t, `Không khí kém (${Math.round(x.air_pct)}%), nên mở cửa sổ`).run();
+      await notify(env, 'staff', `⚠ Smart Class AI: không khí trong lớp kém (cảm biến ${Math.round(x.air_pct)}%, ngưỡng ${cfg.air_warn}%). Nên mở cửa sổ.`, {key: 'air', windowMs: 30 * 60e3, now: t, topic: 'alert', subject: 'Không khí trong lớp kém'});
+    }
   }
   // Số liệu gửi cho mạch kia khi hai mạch không nói chuyện trực tiếp được; null = không biết
   return {level: fireNow.level, rise: m?.temp_rise != null && m.temp_rise >= cfg.temp_rise,
@@ -707,10 +718,12 @@ export default {
     const url = new URL(request.url);
     if (!url.pathname.startsWith('/api/')) return env.ASSETS.fetch(request);
     if (!requireEnv(env)) return error(503, 'Chưa cấu hình cơ sở dữ liệu và khóa');
-    if (ctx?.waitUntil) env = {...env, WAIT: p => ctx.waitUntil(p)};
+    env = {...env, ORIGIN: url.origin, ...(ctx?.waitUntil && {WAIT: p => ctx.waitUntil(p)})};
     try {
       const method = request.method;
-      if (method === 'POST' && url.pathname === '/api/zalo/webhook') return await zaloWebhook(request, env, LMS);
+      const hook = method === 'POST' && /^\/api\/(zalo|telegram)\/webhook$/.exec(url.pathname);
+      if (hook) return await botWebhook(hook[1], request, env, LMS);
+      if (['GET', 'POST'].includes(method) && url.pathname === '/api/notify/email') return await emailPage(request, env, url, LMS);
       if (method === 'GET' && url.pathname === '/api/public/status') {
         return respond({ ok:true, ...publicTelemetry(await readTelemetry(env), await readTelemetry(env, SAFETY_ID)) });
       }

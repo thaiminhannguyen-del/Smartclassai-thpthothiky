@@ -4,6 +4,6 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "check": "node --check src/index.js && node --check src/lms.js && node --check src/zalo.js && node --check public/app.js && node --check public/hoc-tap.js && node --check public/giam-sat.js && node --check public/giam-sat-logic.js"
+    "check": "node --check src/index.js && node --check src/lms.js && node --check src/notify.js && node --check public/app.js && node --check public/hoc-tap.js && node --check public/giam-sat.js && node --check public/giam-sat-logic.js"
   }
 }

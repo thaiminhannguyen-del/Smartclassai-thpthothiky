@@ -1,7 +1,7 @@
 /* Học tại nhà, đợt 1: tài khoản học sinh/giáo viên và API /api/lms/*.
    Quyền luôn kiểm tra ở máy chủ. Học sinh chỉ nhận dữ liệu của mình và nội dung chung của lớp;
    đáp án chỉ gửi xuống sau khi em đã nộp bài. */
-import {handleZalo, notify, parentLinks, sentAbsences} from './zalo.js';
+import {handleNotify, notify, parentLinks, sentAbsences} from './notify.js';
 const COOKIE = 'lhtm_user';
 const TTL = {student: 60 * 60e3, teacher: 8 * 3600e3};   // tự đăng xuất khi không dùng
 const LOCK_AFTER = 5, LOCK_MS = 15 * 60e3, IP_FAILS = 40, DAY = 86400e3;
@@ -267,7 +267,7 @@ async function teacherPost(path, env, ctx, who, b) {
       if (!Number.isInteger(b.due_at) || b.due_at < t || b.due_at > t + 366 * DAY) return error(400, 'Hạn nộp phải ở sau thời điểm hiện tại');
       await env.DB.prepare('INSERT INTO lms_assignments(class_date,subject,title,instructions,due_at,questions_json,essay,created_by,created_at) VALUES(?,?,?,?,?,?,?,?,?)').bind(date, subject, title, text(b.instructions, 2000), b.due_at, JSON.stringify(qs), b.essay === true ? 1 : 0, by, t).run();
       const vn = new Date(b.due_at + 7 * 3600e3).toISOString();
-      await notify(env, 'students', `Smart Class AI: có bài tập mới, ${subject}: ${title}. Hạn nộp ${vn.slice(11, 16)} ngày ${vn.slice(8, 10)}/${vn.slice(5, 7)}. Mở web để làm bài.`, {now: t});
+      await notify(env, 'students', `Smart Class AI: có bài tập mới, ${subject}: ${title}. Hạn nộp ${vn.slice(11, 16)} ngày ${vn.slice(8, 10)}/${vn.slice(5, 7)}. Mở web để làm bài.`, {now: t, subject: `Bài tập mới: ${title}`});
     }
     await logAction(env, `${path === 'lesson' ? 'Đăng bài học' : 'Giao bài tập'}: ${title}`, null, 'Đã đăng cho lớp', by);
     return respond({ok: true});
@@ -284,7 +284,7 @@ async function teacherPost(path, env, ctx, who, b) {
     if (!id || (path === 'reply' && !reply)) return error(400, 'Chưa nhập câu trả lời');
     const r = path === 'reply' ? await env.DB.prepare('UPDATE lms_asks SET reply=?,replied_at=? WHERE id=?').bind(reply, t, id).run() : await env.DB.prepare('UPDATE lms_asks SET hidden=1 WHERE id=?').bind(id).run();
     if (!changes(r)) return error(404, 'Không tìm thấy câu hỏi');
-    if (path === 'reply') await notify(env, {student: (await env.DB.prepare('SELECT user_id FROM lms_asks WHERE id=?').bind(id).first()).user_id}, 'Smart Class AI: giáo viên đã trả lời câu hỏi của em. Mở web, mục Hỏi, để xem.', {now: t});
+    if (path === 'reply') await notify(env, {student: (await env.DB.prepare('SELECT user_id FROM lms_asks WHERE id=?').bind(id).first()).user_id}, 'Smart Class AI: giáo viên đã trả lời câu hỏi của em. Mở web, mục Hỏi, để xem.', {now: t, subject: 'Giáo viên đã trả lời câu hỏi của em'});
     return respond({ok: true});
   }
   if (path === 'request') {
@@ -353,9 +353,9 @@ export async function handleLms(request, env, url, ctx) {
   if (method === 'POST' && path === 'password') return u ? changePassword(env, ctx, u, await readBody(request), request) : error(400, 'Mật khẩu quản trị đổi ở biến ADMIN_PASSWORD trên Netlify');
   if (who.must_change) return error(403, 'Cần đổi PIN hoặc mật khẩu trước khi dùng');
   const [area, action] = path.split('/');
-  if (area === 'zalo') {
+  if (area === 'notify') {
     const missedOf = async sid => (await absences(env, ctx, 14))(await env.DB.prepare('SELECT id,student_id FROM lms_users WHERE student_id=?').bind(sid).first() || {id: '', student_id: sid});
-    return handleZalo(action, method, env, ctx, who, url, method === 'POST' ? await readBody(request) : {}, missedOf);
+    return handleNotify(action, method, env, ctx, who, url, method === 'POST' ? await readBody(request) : {}, missedOf);
   }
   if (area === 'student') {
     if (who.role !== 'student') return error(403, 'Mục này dành cho học sinh');
