@@ -12,9 +12,9 @@
   <link rel="apple-touch-icon" href="./icons/icon-192.png?v=scai-v2">
   <link rel="icon" type="image/png" sizes="192x192" href="./icons/favicon-scai-v2.png">
   <link rel="stylesheet" href="./styles.css?v=scai-v2">
-  <link rel="stylesheet" href="./v6.css?v=scai-v6-m6">
+  <link rel="stylesheet" href="./v6.css?v=scai-v6-m7">
   <link rel="stylesheet" href="./theme.css?v=scai-v6-lms">
-  <script src="./i18n.js?v=scai-v6-m6"></script>
+  <script src="./i18n.js?v=scai-v6-m7"></script>
   <title>SMART CLASS AI | Tổng quan</title>
 </head>
 <body>
@@ -278,13 +278,16 @@
         <section class="card controls-panel" id="controls-panel" hidden aria-label="Điều khiển thiết bị">
           <div class="control-topline"><div><strong>Hệ thống</strong><p>Thiết bị chỉ thực thi lệnh khi đang trực tuyến</p></div><button class="primary-button compact" id="cmd-master">Bật hệ thống</button></div>
           <div class="controls-grid">
-            <div class="control-tile"><h3><svg class="icon"><use href="#i-sun"/></svg> Đèn D3</h3><label>Chế độ <select id="light-mode"><option value="auto" id="light-auto-label">Tự động (ánh sáng dưới 30%)</option><option value="manual">Thủ công</option></select></label><button class="secondary-button" id="cmd-light">Bật đèn</button><small id="light-status">Chưa có phản hồi</small></div>
-            <div class="control-tile"><h3><svg class="icon"><use href="#i-wind"/></svg> Quạt D7</h3><label>Chế độ <select id="fan-mode"><option value="auto" id="fan-auto-label">Tự động (trên 30°C)</option><option value="manual">Thủ công</option></select></label><label>Tốc độ quạt <output id="fan-value">0%</output><input id="fan-speed" type="range" min="0" max="100" step="5" value="0"></label><button class="secondary-button" id="cmd-fan">Áp dụng tốc độ</button><small id="fan-status">Chưa có phản hồi</small></div>
-            <div class="control-tile v6-ac-tile" id="v6-ac-tile"><h3><svg class="icon"><use href="#i-wind"/></svg> Máy lạnh</h3><small>Chưa có phản hồi</small></div>
+            <div class="control-tile"><h3><svg class="icon"><use href="#i-sun"/></svg> Đèn D3</h3><label>Chế độ <select id="light-mode"><option value="auto" id="light-auto-label">Tự động (ánh sáng dưới 30%)</option><option value="manual">Thủ công</option></select></label><button class="secondary-button" id="cmd-light">Bật đèn</button><div data-th="light_threshold"></div><small id="light-status">Chưa có phản hồi</small></div>
+            <div class="control-tile"><h3><svg class="icon"><use href="#i-wind"/></svg> Quạt D7</h3><label>Chế độ <select id="fan-mode"><option value="auto" id="fan-auto-label">Tự động (trên 30°C)</option><option value="manual">Thủ công</option></select></label><label>Tốc độ quạt <output id="fan-value">0%</output><input id="fan-speed" type="range" min="0" max="100" step="5" value="0"></label><button class="secondary-button" id="cmd-fan">Bật quạt</button><div data-th="fan_temp_threshold"></div><small id="fan-status">Chưa có phản hồi</small></div>
+            <div class="control-tile v6-ac-tile" id="v6-ac-tile"><h3><svg class="icon"><use href="#i-wind"/></svg> Máy lạnh</h3><div id="v6-ac-body"><small>Chưa có phản hồi</small></div><div data-th="ac_temp_threshold"></div></div>
             <div class="control-tile"><h3><svg class="icon"><use href="#i-shield"/></svg> Cửa servo D13</h3><p>Chỉ thử khi khu vực cửa an toàn. Lệnh mở tối đa 5 giây rồi tự đóng.</p><button class="primary-button compact" id="cmd-door-open">Mở cửa 5 giây</button><button class="secondary-button" id="cmd-door-close">Đóng cửa ngay</button><small id="door-status">Chưa có phản hồi</small></div>
+            <div class="control-tile"><h3><svg class="icon"><use href="#i-drop"/></svg> Thùng rác</h3><p>Nắp tự mở khi tay lại gần, tự đóng sau 3 giây.</p><div data-th="trash_cm"></div></div>
+            <div class="control-tile"><h3><svg class="icon"><use href="#i-shield"/></svg> Mức cảnh báo</h3><div data-th="air_warn"></div><div data-th="smoke_threshold"></div><div data-th="temp_rise"></div></div>
           </div>
           <p class="control-footnote" id="command-status" aria-live="polite">Trạng thái thiết bị lấy từ lần phản hồi gần nhất của mạch; lệnh gửi thành công chưa có nghĩa là motor đã thực thi.</p>
         </section>
+        <article class="card v6-timers" id="v6-timers" hidden></article>
       </section>
 
       <section id="view-attendance" class="view" data-view="attendance" aria-labelledby="attendance-head" hidden>
@@ -366,7 +369,7 @@
     <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="login-title"><button class="modal-close" id="auth-close" type="button" aria-label="Đóng">×</button><span class="kicker">BẢO MẬT SCAI</span><h2 id="login-title">Đăng nhập quản trị</h2><p>Chỉ quản trị viên được phép điều khiển thiết bị và xem điểm danh học sinh.</p><form id="auth-form"><label for="admin-password">Mật khẩu quản trị</label><input id="admin-password" type="password" autocomplete="current-password" required minlength="1"><p id="auth-error" class="form-error" hidden></p><button class="primary-button" type="submit">Đăng nhập</button></form></div>
   </div>
   <div class="toast" id="toast" aria-live="polite" role="status"></div>
-  <script src="./app.js?v=scai-v6" defer></script>
-  <script src="./v6.js?v=scai-v6-m6" defer></script>
+  <script src="./app.js?v=scai-v6-m7" defer></script>
+  <script src="./v6.js?v=scai-v6-m7" defer></script>
 </body>
 </html>

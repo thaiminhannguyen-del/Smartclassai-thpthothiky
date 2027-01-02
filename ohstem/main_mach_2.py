@@ -1,7 +1,8 @@
-# SCAI V6 - MACH YOLO UNO SO 2 (mach an toan): lua, khoi, chat luong khong khi, am thanh, coi bao.
+# SCAI V6 - MACH YOLO UNO SO 2: lua, khoi, chat luong khong khi, am thanh, coi bao va quat lam MAY LANH.
 # Mach so 1 (ohstem/main.py) giu nguyen day va chan. Hai mach chay doc lap, cung gui len mot web Netlify.
 # Cam day (module OhStem, day Grove), theo chu in tren mach:
 #   cong A1-A0 = MQ-135 (khong khi)   cong A2-A1 = am thanh   cong D4-D3 = cam bien lua   cong D6-D5 = coi bao
+#   cong D8-D7 = quat mini lam may lanh (bat/tat theo lenh cua mach 1)
 #   cong A3-A2 = de danh cho MQ-2 (khoi/gas), CHUA CO
 # Co lua: coi keu LIEN TUC den khi het lua, va mach 1 tu mo cua. Lop on: coi bip lien tuc den khi lop trat tu hon.
 # Coi tu keu tai cho, KHONG can Wi-Fi. Mo cua can hai mach cung mang Wi-Fi (khong can Internet). Day la mo hinh hoc tap, khong thay the he thong PCCC dat chuan.
@@ -37,6 +38,7 @@ SOUND_PIN = A1_PIN
 SMOKE_PIN = None         # Chua co MQ-2. Khi da cam MQ-2 vao cong A3-A2: doi thanh A2_PIN
 FLAME_PIN = D3_PIN
 BUZZER_PIN = D5_PIN
+AC_PIN = D7_PIN          # quat mini lam may lanh. Chua cam quat thi doi thanh None
 
 FLAME_ON_VALUE = 0       # Mach that 02/01/2027: KHONG co lua ma chan doc 1, nen co lua = 0.
                          # BAT BUOC thu bang lua that: dua lua lai gan ma Serial van in "Lua: False" thi doi thanh 1.
@@ -53,7 +55,9 @@ FLAME_HOLD_MS = 3000     # lua chap chon: het lua 3 giay thi coi moi im
 SMOKE_HOLD_MS = 10000
 MUTE_MS = 120000         # tat coi tu web 2 phut (khoi, nhac trat tu). KHONG tat duoc khi dang co lua
 TEST_MS = 2000
-SYNC_MS = 3500
+SYNC_MS = 2000
+SYNC_FAST_MS = 600    # vua co nguoi bam nut tren web (30 giay): hoi web gan nhu lien tuc
+AC_HOLD_MS = 30000    # mat lien lac voi mach 1 qua 30 giay thi tat may lanh
 SYNC_IDLE_MS = 12000  # khong ai xem web: gui thua hon de tiet kiem han muc Netlify; co bao dong van gui ngay
 SERVER_FRESH_MS = 15000  # dau hieu nhiet do tang nhanh tu web chi co gia tri trong 15 giay
 
@@ -62,6 +66,7 @@ sound_in = Pins(SOUND_PIN) if SOUND_PIN is not None else None
 smoke_in = Pins(SMOKE_PIN) if SMOKE_PIN is not None else None
 flame_in = Pins(FLAME_PIN) if FLAME_PIN is not None else None
 buzzer = Pins(BUZZER_PIN) if BUZZER_PIN is not None else None
+ac_out = Pins(AC_PIN) if AC_PIN is not None else None
 tone = None
 if buzzer is not None and BUZZER_HZ:
     try: tone = machine.PWM(machine.Pin(BUZZER_PIN), freq=BUZZER_HZ, duty=0)
@@ -70,7 +75,7 @@ wifi = network.WLAN(network.STA_IF)
 
 state = {'air_pct': None, 'sound_pct': None, 'smoke_pct': None, 'flame': None,
          'level': 0, 'flame_tick': None, 'smoke_tick': None, 'rise': False, 'rise_tick': None, 'noise_tick': None, 'sound_ok': False, 'buzz_off': None,
-         'mute_until': None, 'mute_level': 0, 'test_until': None, 'buzzer_on': False, 'sync_now': False}
+         'mute_until': None, 'mute_level': 0, 'test_until': None, 'buzzer_on': False, 'sync_now': False, 'ac_on': False, 'ac_tick': None}
 boot_tick = time.ticks_ms()
 warm = False
 flame_count = 0
@@ -92,6 +97,26 @@ def write_buzzer(on):
     else: buzzer.write_digital(1 if on else 0)
     state['buzzer_on'] = on
     if not on: state['buzz_off'] = time.ticks_ms()
+
+
+def write_ac(on):
+    on = bool(on)
+    if ac_out is None or on == state['ac_on']: return
+    ac_out.write_digital(1 if on else 0)
+    state['ac_on'] = on
+    print('May lanh:', 'BAT' if on else 'TAT')
+
+
+def ac_step(tick):
+    # Mach 1 co cam bien nhiet do nen quyet dinh bat/tat (tu dong, bam tay, hen gio). Mach nay chi lam theo.
+    # Co lua: tat ngay de khong thoi gio vao lua. Mat lien lac ngan thi giu nguyen, qua 30 giay thi tat.
+    if state['flame']: return write_ac(False)
+    peer = peer_data(tick)
+    want = peer.get('ac_on') if peer else None
+    if isinstance(want, bool):
+        state['ac_tick'] = tick
+        write_ac(want)
+    elif state['ac_on'] and (state['ac_tick'] is None or time.ticks_diff(tick, state['ac_tick']) >= AC_HOLD_MS): write_ac(False)
 
 
 def read_pct(pin):
@@ -400,7 +425,7 @@ LINK_FRESH_MS = 6000     # so lieu nhan truc tiep con dung trong 6 giay
 PEER_WEB_FRESH_MS = 15000
 LINK_EVERY_MS = 1000
 link = {'sock': None, 'idle': False, 'nonce': '', 'old': '', 'nonce_tick': None, 'echo': '', 'ip': None,
-        'data': None, 'tick': None, 'web': None, 'web_tick': None, 'sent': None}
+        'fast': False, 'data': None, 'tick': None, 'web': None, 'web_tick': None, 'sent': None}
 
 
 def link_mac(text):
@@ -478,11 +503,14 @@ def link_from_web(result, tick):
     link['web'] = result.get('peer') if isinstance(result.get('peer'), dict) else None
     link['web_tick'] = tick
     link['idle'] = result.get('idle') is True
+    link['fast'] = result.get('fast') is True
 
 
 def sync_wait(tick):
     # Chi gui thua khi web bao khong ai xem VA hai mach dang noi chuyen truc tiep (hoac khong co mach kia).
     # Phai nhan tin lua qua web thi luon gui nhanh.
+    # Vua co nguoi bam nut tren web thi hoi web lien tuc de phan hoi nhanh.
+    if link['fast']: return SYNC_FAST_MS
     direct = link['tick'] is not None and time.ticks_diff(tick, link['tick']) < LINK_FRESH_MS
     return SYNC_IDLE_MS if link['idle'] and (direct or link['web'] is None) else SYNC_MS
 
@@ -508,7 +536,7 @@ def snapshot():
     if state['flame'] is not None: readings['flame'] = state['flame']
     tick = time.ticks_ms()
     return {'device_id': DEVICE_ID, 'readings': readings,
-            'controls': {'buzzer_wired': buzzer is not None, 'buzzer_on': buzzer is not None and (state['level'] > 0 or state['noise_tick'] is not None) and (state['flame'] is True or not is_muted(tick, state['level']))},
+            'controls': {'ac_wired': ac_out is not None, 'ac_on': state['ac_on'], 'buzzer_wired': buzzer is not None, 'buzzer_on': buzzer is not None and (state['level'] > 0 or state['noise_tick'] is not None) and (state['flame'] is True or not is_muted(tick, state['level']))},
             'acks': pending_acks[:16]}
 
 
@@ -545,7 +573,8 @@ def handle_sync_result(data, result):
 
 
 def link_data():
-    return {'flame': state['flame'], 'level': state['level'], 'smoke_pct': state['smoke_pct'], 'air_pct': state['air_pct'], 'sound_pct': state['sound_pct']}
+    return {'flame': state['flame'], 'level': state['level'], 'smoke_pct': state['smoke_pct'], 'air_pct': state['air_pct'], 'sound_pct': state['sound_pct'],
+            'ac': state['ac_on'] if ac_out is not None else None}   # None = chua cam quat may lanh
 
 
 def before_blocking():
@@ -562,6 +591,7 @@ async def task_link():
         tick = time.ticks_ms()
         try:
             link_read(tick)
+            ac_step(tick)
             # Lua vua co / vua het: bao mach 1 ngay; binh thuong moi giay mot lan.
             if told != state['flame'] or link['sent'] is None or time.ticks_diff(tick, link['sent']) >= LINK_EVERY_MS:
                 told = state['flame']
@@ -602,7 +632,7 @@ async def task_led():
 async def task_print():
     # In so do ra Serial moi 5 giay de kiem tra day va chon nguong.
     while not shutdown:
-        print('Khoi:', state['smoke_pct'], 'KK:', state['air_pct'], 'On:', state['sound_pct'], 'Lua:', state['flame'], '(chan D3 = %s)' % flame_raw, 'Coi:', state['buzzer_on'], 'Muc:', state['level'], 'Mach 1:', peer_data(time.ticks_ms()))
+        print('Khoi:', state['smoke_pct'], 'KK:', state['air_pct'], 'On:', state['sound_pct'], 'Lua:', state['flame'], '(chan D3 = %s)' % flame_raw, 'Coi:', state['buzzer_on'], 'May lanh:', state['ac_on'], 'Muc:', state['level'], 'Mach 1:', peer_data(time.ticks_ms()))
         await asleep_ms(5000)
 
 
@@ -613,15 +643,17 @@ async def task_sync():
             await asleep_ms(5000)
             continue
         while state['noise_tick'] is not None and state['buzzer_on'] and not state['flame']: await asleep_ms(20)   # de tieng bip keu tron
-        state['sync_now'] = False
+        state['sync_now'] = ok = False
         before_blocking()
         try:
             data = snapshot()
             handle_sync_result(data, post_https_json(data))
+            ok = True
         except Exception as exc:
+            link['fast'] = False   # loi mang: khong gui don dap
             print('HTTPS sync:', exc)
         for _ in range(sync_wait(time.ticks_ms()) // 100):
-            if state['sync_now']: break
+            if state['sync_now'] or (ok and pending_acks): break
             await asleep_ms(100)
 
 
@@ -630,13 +662,16 @@ def deinit():
     shutdown = True
     try: write_buzzer(False)
     except Exception as exc: print('Shutdown:', exc)
+    try: write_ac(False)
+    except Exception as exc: print('Shutdown:', exc)
 
 
 yolo_uno.deinit = deinit
 
 
 async def main():
-    print('SCAI V6 MACH 2: A0 MQ-135, A1 am thanh, D3 lua, D5 coi, MQ-2:' + ('chua co' if SMOKE_PIN is None else 'A2'))
+    print('SCAI V6 MACH 2: A0 MQ-135, A1 am thanh, D3 lua, D5 coi, D7 may lanh, MQ-2:' + ('chua co' if SMOKE_PIN is None else 'A2'))
+    if ac_out is not None: ac_out.write_digital(0)
     state['buzzer_on'] = True
     write_buzzer(False)
     state['test_until'] = time.ticks_add(time.ticks_ms(), 300)   # bip mot tieng khi mo nguon: biet coi con tot

@@ -11,7 +11,8 @@ DEVICE_TOKEN = 'NHAP_DEVICE_TOKEN'
 DEVICE_ID = 'lhtm-yolo-uno'
 PEER_ID = 'lhtm-yolo-uno-2'  # mach an toan (ohstem/main_mach_2.py), dung CHUNG Wi-Fi va DEVICE_TOKEN
 HTTP_TIMEOUT = 4
-SYNC_MS = 3500        # co nguoi xem web, co lenh hoac co canh bao: gui moi 3,5 giay
+SYNC_MS = 2000        # co nguoi xem web hoac co canh bao: nghi 2 giay giua hai lan gui
+SYNC_FAST_MS = 600    # vua co nguoi bam nut tren web (30 giay): hoi web gan nhu lien tuc
 SYNC_IDLE_MS = 12000  # khong ai xem web: gui thua hon de tiet kiem han muc Netlify
 # uart = ONLY if camera is already connected to D5/D6. off = safe default.
 # app = ONLY if already using the OhStem App USB/BT recognition stream.
@@ -54,8 +55,8 @@ FAN_TEMP_THRESHOLD = 30
 # V6 may lanh: nong den FAN_TEMP_THRESHOLD -> bat quat; nong den AC_TEMP_THRESHOLD -> bat may lanh (tat quat).
 AC_TEMP_THRESHOLD = 33
 AC_HYSTERESIS = 1.0      # tat may lanh khi nhiet do xuong duoi (nguong - 1 do) de khong bat/tat lien tuc
-# CHUA NOI DAY: giu None. Khi lap module relay/IR cho may lanh, dat chan con trong (vd D4_PIN) o day.
-# An toan: mach chi gui tin hieu dieu khien cho module; KHONG dau truc tiep 220V vao mach mo hinh.
+# May lanh mo phong = quat mini cam o MACH 2, cong D8-D7. Mach nay do nhiet do va quyet dinh, mach 2 bat/tat theo.
+# Giu None. Chi dat chan o day neu muon cam may lanh thang vao mach 1. KHONG dau truc tiep 220V vao mo hinh.
 AC_PIN = None
 DOOR_OPEN_MS = 5000
 FIRE_CLEAR_MS = 30000     # het lua 30 giay moi dong cua lai
@@ -195,6 +196,13 @@ def ac_threshold():
     return max(AC_TEMP_THRESHOLD, FAN_TEMP_THRESHOLD + 1)
 
 
+def ac_ready():
+    # Co may lanh that de chay khong: cam o mach nay, hoac mach 2 bao co quat may lanh.
+    if ac_out is not None: return True
+    peer = peer_data(time.ticks_ms())
+    return bool(peer) and isinstance(peer.get('ac'), bool)
+
+
 def auto_ac(t):
     if t is None: return state['ac_on']
     if state['ac_on']: return t >= ac_threshold() - AC_HYSTERESIS
@@ -210,8 +218,8 @@ def apply_outputs():
         light = (a is not None and a < LIGHT_THRESHOLD) if state['light_mode']=='auto' else state['light_manual']
         ac = auto_ac(t) if state['ac_mode']=='auto' else state['ac_manual']
         if state['fan_mode']=='auto':
-            # Muc 1: nong vua -> quat 100%. Muc 2: may lanh bat -> tat quat de tiet kiem dien.
-            fan = 0 if ac else (100 if t is not None and t > FAN_TEMP_THRESHOLD else 0)
+            # Muc 1: nong vua -> quat 100%. Muc 2: may lanh chay that -> tat quat. Khong co may lanh thi quat van chay.
+            fan = 0 if ac and ac_ready() else (100 if t is not None and t > FAN_TEMP_THRESHOLD else 0)
         else:
             fan = state['fan_manual_pct']
     if bool(light) != state['light_on']: write_light(light)
@@ -250,12 +258,15 @@ def apply_command(cmd):
         if value: local_enable()
         else: local_disable()
     elif target == 'light_mode' and value in ('auto','manual'):
+        if value == 'manual' and state['light_mode'] != 'manual': state['light_manual'] = state['light_on']   # giu nguyen den dang sang/tat
         state['light_mode'] = value
         apply_outputs()
     elif target == 'fan_mode' and value in ('auto','manual'):
+        if value == 'manual' and state['fan_mode'] != 'manual': state['fan_manual_pct'] = state['fan_pct']
         state['fan_mode'] = value
         apply_outputs()
     elif target == 'ac_mode' and value in ('auto','manual'):
+        if value == 'manual' and state['ac_mode'] != 'manual': state['ac_manual'] = state['ac_on']
         state['ac_mode'] = value
         apply_outputs()
     elif target == 'ac' and type(value) is bool:
@@ -711,7 +722,7 @@ def snapshot():
                      'light_on': state['light_on'], 'fan_mode': state['fan_mode'],
                      'fan_pct': state['fan_pct'], 'door_open': state['door_open'],
                      'trash_open': state['trash_open'], 'ac_mode': state['ac_mode'],
-                     'ac_on': state['ac_on'], 'ac_wired': ac_out is not None},
+                     'ac_on': state['ac_on'], 'ac_wired': ac_ready()},
         'lcd_text': state['lcd_msg'] or '',
         'attendance_session_id': attendance_session,
         'camera_receiving': camera_receiving_tick is not None and 0<=time.ticks_diff(time.ticks_ms(),camera_receiving_tick)<5000,
@@ -721,12 +732,15 @@ def snapshot():
 
 def apply_web_config(cfg):
     # V6: nguong chinh tren web; gia tri sai/ngoai gioi han thi giu nguyen nguong cu.
-    global LIGHT_THRESHOLD, FAN_TEMP_THRESHOLD, AC_TEMP_THRESHOLD
+    global LIGHT_THRESHOLD, FAN_TEMP_THRESHOLD, AC_TEMP_THRESHOLD, TRASH_DISTANCE_CM
     if not isinstance(cfg, dict): return
     lt, ft, at = cfg.get('light_threshold'), cfg.get('fan_temp_threshold'), cfg.get('ac_temp_threshold')
     if isinstance(at, (int, float)) and not isinstance(at, bool) and 22 <= at <= 40: AC_TEMP_THRESHOLD = at
     if isinstance(lt, (int, float)) and not isinstance(lt, bool) and 5 <= lt <= 95: LIGHT_THRESHOLD = lt
     if isinstance(ft, (int, float)) and not isinstance(ft, bool) and 20 <= ft <= 40: FAN_TEMP_THRESHOLD = ft
+    tr = cfg.get('trash_cm')
+    if isinstance(tr, (int, float)) and not isinstance(tr, bool) and 3 <= tr <= 40: TRASH_DISTANCE_CM = tr
+    apply_outputs()   # nguong moi co tac dung ngay, khong doi lan do ke tiep
 
 
 def handle_sync_result(data, result):
@@ -775,7 +789,7 @@ LINK_FRESH_MS = 6000     # so lieu nhan truc tiep con dung trong 6 giay
 PEER_WEB_FRESH_MS = 15000
 LINK_EVERY_MS = 1000
 link = {'sock': None, 'idle': False, 'nonce': '', 'old': '', 'nonce_tick': None, 'echo': '', 'ip': None,
-        'data': None, 'tick': None, 'web': None, 'web_tick': None, 'sent': None}
+        'fast': False, 'data': None, 'tick': None, 'web': None, 'web_tick': None, 'sent': None}
 
 
 def link_mac(text):
@@ -853,11 +867,14 @@ def link_from_web(result, tick):
     link['web'] = result.get('peer') if isinstance(result.get('peer'), dict) else None
     link['web_tick'] = tick
     link['idle'] = result.get('idle') is True
+    link['fast'] = result.get('fast') is True
 
 
 def sync_wait(tick):
     # Chi gui thua khi web bao khong ai xem VA hai mach dang noi chuyen truc tiep (hoac khong co mach kia).
     # Phai nhan tin lua qua web thi luon gui nhanh.
+    # Vua co nguoi bam nut tren web thi hoi web lien tuc de phan hoi nhanh.
+    if link['fast']: return SYNC_FAST_MS
     direct = link['tick'] is not None and time.ticks_diff(tick, link['tick']) < LINK_FRESH_MS
     return SYNC_IDLE_MS if link['idle'] and (direct or link['web'] is None) else SYNC_MS
 
@@ -871,16 +888,20 @@ def peer_data(tick):
 
 
 def link_data():
-    return {'temperature': state['temperature'], 'humidity': state['humidity'], 'light_pct': state['light_pct'], 'door_open': state['door_open']}
+    return {'temperature': state['temperature'], 'humidity': state['humidity'], 'light_pct': state['light_pct'], 'door_open': state['door_open'], 'ac_on': state['ac_on']}
 
 
 async def task_link():
+    told = None
     while not shutdown:
         tick = time.ticks_ms()
         try:
             link_read(tick)
             fire_step(tick)
-            if link['sent'] is None or time.ticks_diff(tick, link['sent']) >= LINK_EVERY_MS: link_send(link_data(), tick)
+            # May lanh vua doi: bao mach 2 ngay; binh thuong moi giay mot lan.
+            if told != state['ac_on'] or link['sent'] is None or time.ticks_diff(tick, link['sent']) >= LINK_EVERY_MS:
+                told = state['ac_on']
+                link_send(link_data(), tick)
         except Exception as exc: print('Link:', exc)
         await asleep_ms(100)
 
@@ -888,6 +909,7 @@ async def task_link():
 async def task_sync():
     ntp_attempted = False
     synced_once = False
+    sync_ok = False
     wifi_announced = False
     while not shutdown:
         # Keep blocking TLS/NTP calls away from active servo close deadlines.
@@ -917,13 +939,14 @@ async def task_sync():
             data = snapshot()
             result = post_https_json(data)
             handle_sync_result(data, result)
-            synced_once = True
+            synced_once = sync_ok = True
             print('HTTPS sync OK')
             try:
                 neopix.show(0, hex_to_rgb('#00ff00'))
             except Exception:
                 pass
         except Exception as exc:
+            sync_ok = link['fast'] = False   # loi mang: khong gui don dap
             print('HTTPS sync:', exc)
             try:
                 neopix.show(0, hex_to_rgb('#ff0000'))
@@ -941,7 +964,8 @@ async def task_sync():
                 print('NTP skipped:', exc)
         # Dang nghi dai ma co the quet, lenh can xac nhan hoac co lua thi gui luon.
         for i in range(sync_wait(time.ticks_ms()) // 100):
-            if i * 100 >= SYNC_MS and (pending_scans or pending_acks or state['fire']): break
+            if sync_ok and pending_acks and i >= 2: break   # vua lam xong lenh: bao web ngay
+            if i * 100 >= SYNC_MS and (pending_scans or state['fire']): break
             await asleep_ms(100)
 
 
@@ -963,7 +987,7 @@ yolo_uno.deinit = deinit
 
 
 async def main():
-    print('SCAI V6 HTTPS: D3 LED D7 FAN D13 RFID D12 TRASH A3/A2 A1 A0 D9/D10 AC:' + ('chua noi' if AC_PIN is None else 'co'))
+    print('SCAI V6 HTTPS: D3 LED D7 FAN D13 RFID D12 TRASH A3/A2 A1 A0 D9/D10 AC:' + ('mach 2' if AC_PIN is None else 'mach 1'))
     load_scans()
     write_light(False)
     write_fan(0)

@@ -2,6 +2,7 @@
    No students/attendance data on public endpoints, no secrets in static HTML.
    Do not use UID alone as strong authentication for physical access. */
 import {notify, botWebhook, emailPage} from './notify.js';
+import {runTimers, listTimers, changeTimer} from './timers.js';
 import {handleLms, lmsUser, endLmsSession} from './lms.js';
 const CLASS = Object.freeze([
   ['chi_kien','Dư Chí Kiên','EB:B2:4B:05'],
@@ -33,7 +34,7 @@ const SETTINGS = Object.freeze({
   light_threshold:[30,5,95], fan_temp_threshold:[30,20,40], ac_temp_threshold:[33,22,40],
   co2_warn:[1000,400,5000], noise_yellow:[55,30,120], noise_red:[70,30,130],
   air_warn:[35,1,100], sound_yellow:[20,1,100], sound_red:[40,1,100], noise_buzzer:[1,0,1], // % của MQ-135 và module âm thanh, không phải ppm/dB
-  smoke_threshold:[40,1,100], temp_rise:[2,0.5,10],
+  trash_cm:[10,3,40], smoke_threshold:[40,1,100], temp_rise:[2,0.5,10],
   temp_good_min:[25,10,35], temp_good_max:[30,15,40], light_good:[40,1,100],
   w_temp:[25,0,100], w_light:[25,0,100], w_co2:[25,0,100], w_noise:[25,0,100],
   light_watts:[160,0,5000], fan_watts:[120,0,5000], ac_watts:[1000,0,10000], price:[2000,0,20000], session_hours:[8,1,16]
@@ -213,13 +214,44 @@ async function command(request, env) {
   if (typeof body.target !== 'string') return error(400, 'Thiếu thiết bị');
   const value = validateCommand(body.target, body.value);
   if (value === null) return error(400, 'Lệnh không hợp lệ');
-  const id = crypto.randomUUID();
-  const t = now();
-  const ttl = body.target === 'door' ? 10000 : body.target === 'buzzer' ? 30000 : 60000;
-  await env.DB.prepare('INSERT INTO commands (id,device_id,target,value,created_at,expires_at) VALUES (?,?,?,?,?,?)').bind(id, body.target === 'buzzer' ? SAFETY_ID : DEVICE_ID, body.target, JSON.stringify(value), t, t + ttl).run();
-  await logAction(env, commandText(body.target, value), id, null);
-  return respond({ ok: true, id, status: 'queued' }, 202);
+  return respond({ ok: true, id: await queueCommand(env, body.target, value, now()), status: 'queued' }, 202);
 }
+async function queueCommand(env, target, value, t, actor) {
+  const id = crypto.randomUUID();
+  // Mạch đang nghỉ có thể 12 giây mới hỏi web một lần, nên lệnh mở cửa phải sống lâu hơn thế một chút
+  const ttl = target === 'door' ? 16000 : target === 'buzzer' ? 30000 : 60000;
+  await env.DB.prepare('INSERT INTO commands (id,device_id,target,value,created_at,expires_at) VALUES (?,?,?,?,?,?)').bind(id, target === 'buzzer' ? SAFETY_ID : DEVICE_ID, target, JSON.stringify(value), t, t + ttl).run();
+  await logAction(env, commandText(target, value), id, null, actor);
+  return id;
+}
+// Việc tới giờ: lệnh cho mạch đi đúng đường như khi bấm tay, nên vẫn bị từ chối khi hệ thống đang tắt
+const TIMER_ACTOR = 'Hẹn giờ tự động';
+async function doTimer(env, target, value, i) {
+  const t = now() + i;
+  if (target === 'attendance') {
+    const open = await openSession(env);
+    if (value === 'start' && !open) {
+      await env.DB.prepare('INSERT OR IGNORE INTO attendance_sessions(id,class_date,started_at) VALUES(?,?,?)').bind(crypto.randomUUID(), today(t), t).run();
+      await logAction(env, 'Bắt đầu phiên điểm danh', null, 'Đã mở', TIMER_ACTOR);
+    } else if (value === 'stop' && open) {
+      await env.DB.prepare('UPDATE attendance_sessions SET ended_at=MAX(started_at,?) WHERE id=?').bind(t, open.id).run();
+      await logAction(env, 'Kết thúc phiên điểm danh', null, 'Đã đóng', TIMER_ACTOR);
+      await notifyAttendance(env, open.id);
+    }
+  } else if (target === 'noise') {
+    await env.DB.prepare('UPDATE settings SET json=?,updated_at=? WHERE id=1').bind(JSON.stringify({...await readSettings(env), noise_buzzer: value ? 1 : 0}), t).run();
+    await logAction(env, `Còi nhắc trật tự: ${value ? 'Bật' : 'Tắt'}`, null, 'Đã lưu, mạch 2 nhận ở lần đồng bộ kế tiếp', TIMER_ACTOR);
+  } else await queueCommand(env, value === 'auto' ? target + '_mode' : target, value, t, TIMER_ACTOR);
+}
+async function timersSave(request, env) {
+  if (!sameOrigin(request)) return error(403, 'Nguồn gửi không hợp lệ');
+  const b = await parseBody(request), bad = await changeTimer(env, b, now());
+  if (bad) return error(400, bad);
+  await logAction(env, b.action === 'add' ? `Thêm hẹn giờ ${b.time}` : b.action === 'delete' ? 'Xóa hẹn giờ' : b.enabled ? 'Bật lại hẹn giờ' : 'Tạm dừng hẹn giờ', null, 'Đã lưu');
+  return respond({ok: true, timers: await listTimers(env, now())});
+}
+// Vừa có lệnh trong 30 giây: bảo mạch hỏi web liên tục để phản hồi nhanh
+const isBusy = async (env, deviceId) => !!await env.DB.prepare('SELECT 1 AS x FROM commands WHERE device_id=? AND created_at>? LIMIT 1').bind(deviceId, now() - 30000).first();
 async function status(env) {
   const t = await readTelemetry(env);
   const count = await env.DB.prepare('SELECT count(*) AS n FROM commands WHERE device_id IN (?,?) AND ack_at IS NULL AND expires_at>?').bind(DEVICE_ID, SAFETY_ID, now()).first();
@@ -229,7 +261,9 @@ async function status(env) {
     ac_mode: t.ac_mode ?? null, ac_on: !!t.ac_on, ac_wired: !!t.ac_wired,
     trash_open: !!t.trash_open, lcd_text: t.lcd_text ?? null, wifi_rssi: t.wifi_rssi ?? null,
     camera_receiving: !!t.camera_receiving, attendance_session_id: t.attendance_session_id ?? null
-  } : null, pending: count?.n || 0, safety_open: (await env.DB.prepare('SELECT COUNT(*) AS n FROM safety_alerts WHERE ack_at IS NULL').first().catch(()=>null))?.n || 0 });
+  } : null, pending: count?.n || 0,
+  // Lệnh gần đây để web biết chắc mạch đã làm, từ chối hay không trả lời
+  commands: ((await env.DB.prepare('SELECT id,result,expires_at FROM commands WHERE created_at>? ORDER BY created_at DESC LIMIT 20').bind(now() - 90000).all()).results || []).map(c => ({id: c.id, result: c.result ?? (c.expires_at <= now() ? 'expired' : null)})), safety_open: (await env.DB.prepare('SELECT COUNT(*) AS n FROM safety_alerts WHERE ack_at IS NULL').first().catch(()=>null))?.n || 0 });
 }
 async function openSession(env) {
   return env.DB.prepare('SELECT * FROM attendance_sessions WHERE ended_at IS NULL').first();
@@ -323,7 +357,7 @@ async function saveSettings(request,env){
   await env.DB.prepare('UPDATE settings SET json=?,updated_at=? WHERE id=1').bind(JSON.stringify(next),now()).run();
   const changed=Object.keys(next).filter(k=>next[k]!==cur[k]);
   if(changed.length===1&&changed[0]==='noise_buzzer')await logAction(env,`Còi nhắc trật tự: ${next.noise_buzzer?'Bật':'Tắt'}`,null,'Đã lưu, mạch 2 nhận ở lần đồng bộ kế tiếp');
-  else if(changed.length)await logAction(env,'Lưu cài đặt: '+changed.map(k=>`${k} ${cur[k]} → ${next[k]}`).join(', ').slice(0,180),null,changed.some(k=>k==='light_threshold'||k==='fan_temp_threshold'||k==='ac_temp_threshold')?'Đã lưu, YOLO UNO nhận ở lần đồng bộ kế tiếp':'Đã lưu');
+  else if(changed.length)await logAction(env,'Lưu cài đặt: '+changed.map(k=>`${k} ${cur[k]} → ${next[k]}`).join(', ').slice(0,180),null,changed.some(k=>k==='light_threshold'||k==='fan_temp_threshold'||k==='ac_temp_threshold'||k==='trash_cm')?'Đã lưu, YOLO UNO nhận ở lần đồng bộ kế tiếp':'Đã lưu');
   return respond({ok:true,settings:next});
 }
 async function adminLog(env){
@@ -367,7 +401,7 @@ function chatRules(q, t, cfg, mats, lang) {
     if (temp == null) return en ? 'No temperature reading yet.' : 'Chưa có số đo nhiệt độ.';
     const acT = cfg.ac_temp_threshold, fanT = cfg.fan_temp_threshold;
     const tier = temp >= acT ? 'ac' : temp > fanT ? 'fan' : temp < cfg.temp_good_min ? 'cool' : 'ok';
-    const wire = t.ac_mode && !t.ac_wired ? (en ? ' (The AC output is not wired on the model yet.)' : ' (Máy lạnh trên mô hình chưa được nối dây.)') : '';
+    const wire = t.ac_mode && !t.ac_wired ? (en ? ' (The model AC is not connected right now, so the fan keeps running.)' : ' (Mô hình chưa nối được quạt máy lạnh nên quạt thường vẫn chạy.)') : '';
     if (en) return `It is ${f(temp, 1)} °C. ` + (tier === 'ac' ? `That is at or above ${acT} °C, so in auto mode the air conditioner turns on and the fan turns off.${wire}` : tier === 'fan' ? `That is above ${fanT} °C but below ${acT} °C, so in auto mode only the fan runs.` : tier === 'cool' ? 'It is a bit cool; neither the fan nor the AC is needed.' : 'That is comfortable.');
     return `Lớp đang ${f(temp, 1)} °C. ` + (tier === 'ac' ? `Từ ${acT} °C trở lên nên ở chế độ tự động máy lạnh bật, quạt tắt.${wire}` : tier === 'fan' ? `Cao hơn ngưỡng quạt ${fanT} °C nhưng chưa tới ${acT} °C nên chỉ bật quạt.` : tier === 'cool' ? 'Hơi mát, chưa cần quạt hay máy lạnh.' : 'Nhiệt độ đang dễ chịu.');
   }
@@ -596,8 +630,8 @@ async function updateSafety(env, cfg, t, prevLevel) {
   }
   // Số liệu gửi cho mạch kia khi hai mạch không nói chuyện trực tiếp được; null = không biết
   return {level: fireNow.level, rise: m?.temp_rise != null && m.temp_rise >= cfg.temp_rise,
-    main: m && {temperature: m.temperature, humidity: m.humidity, light_pct: m.light_pct, door_open: !!m.door_open},
-    second: isFresh(second, t) ? {flame: second.flame == null ? null : !!second.flame, smoke_pct: second.smoke_pct, air_pct: second.air_pct, sound_pct: second.sound_pct} : null};
+    main: m && {temperature: m.temperature, humidity: m.humidity, light_pct: m.light_pct, door_open: !!m.door_open, ac_on: m.ac_on == null ? null : !!m.ac_on},
+    second: isFresh(second, t) ? {flame: second.flame == null ? null : !!second.flame, smoke_pct: second.smoke_pct, air_pct: second.air_pct, sound_pct: second.sound_pct, ac: second.ac_wired ? !!second.ac_on : null} : null};
 }
 async function applyAcks(env, payload, deviceId, t) {
   const acks = (Array.isArray(payload.acks) ? payload.acks.slice(0,16) : []).filter(a => a && typeof a.id === 'string' && /^[a-f0-9-]{36}$/.test(a.id) && ['ok','failed','rejected'].includes(a.result));
@@ -617,14 +651,15 @@ const alarmBefore = async env => (await env.DB.prepare('SELECT MAX(alarm_level) 
 async function syncSafetyBoard(payload, env) {
   const r = payload.readings, control = payload.controls || {}, t = now();
   if (!r || typeof r !== 'object' || Array.isArray(r)) return error(400, 'Thiếu dữ liệu cảm biến');
+  await runTimers(env, t, ['noise'], (...a) => doTimer(env, ...a));
   const cfg = await readSettings(env), before = await alarmBefore(env);
-  await env.DB.prepare(`INSERT INTO telemetry(device_id,received_at,wifi_rssi,smoke_pct,flame,air_pct,sound_pct,buzzer_wired,buzzer_on) VALUES(?,?,?,?,?,?,?,?,?)
+  await env.DB.prepare(`INSERT INTO telemetry(device_id,received_at,wifi_rssi,smoke_pct,flame,air_pct,sound_pct,buzzer_wired,buzzer_on,ac_wired,ac_on) VALUES(?,?,?,?,?,?,?,?,?,?,?)
     ON CONFLICT(device_id) DO UPDATE SET received_at=excluded.received_at,wifi_rssi=excluded.wifi_rssi,smoke_pct=excluded.smoke_pct,flame=excluded.flame,
-    air_pct=excluded.air_pct,sound_pct=excluded.sound_pct,buzzer_wired=excluded.buzzer_wired,buzzer_on=excluded.buzzer_on`).bind(
-    SAFETY_ID, t, num(r.wifi_rssi, -120, 0), num(r.smoke_pct, 0, 100), typeof r.flame === 'boolean' ? bool(r.flame) : null, num(r.air_pct, 0, 100), num(r.sound_pct, 0, 100), bool(control.buzzer_wired === true), bool(control.buzzer_on === true)).run();
+    air_pct=excluded.air_pct,sound_pct=excluded.sound_pct,buzzer_wired=excluded.buzzer_wired,buzzer_on=excluded.buzzer_on,ac_wired=excluded.ac_wired,ac_on=excluded.ac_on`).bind(
+    SAFETY_ID, t, num(r.wifi_rssi, -120, 0), num(r.smoke_pct, 0, 100), typeof r.flame === 'boolean' ? bool(r.flame) : null, num(r.air_pct, 0, 100), num(r.sound_pct, 0, 100), bool(control.buzzer_wired === true), bool(control.buzzer_on === true), bool(control.ac_wired === true), bool(control.ac_on === true)).run();
   const safety = await updateSafety(env, cfg, t, before);
   const acked = await applyAcks(env, payload, SAFETY_ID, t);
-  return respond({ok: true, accepted_acks: acked, commands: await pendingCommands(env, SAFETY_ID), config: {smoke_threshold: cfg.smoke_threshold, sound_red: cfg.sound_red, noise_buzzer: cfg.noise_buzzer ? 1 : 0}, alarm_level: safety.level, temp_rise: safety.rise, peer: safety.main});
+  return respond({ok: true, accepted_acks: acked, commands: await pendingCommands(env, SAFETY_ID), config: {smoke_threshold: cfg.smoke_threshold, sound_red: cfg.sound_red, noise_buzzer: cfg.noise_buzzer ? 1 : 0}, alarm_level: safety.level, temp_rise: safety.rise, peer: safety.main, fast: await isBusy(env, SAFETY_ID)});
 }
 
 export async function syncPayload(payload, env) {
@@ -641,6 +676,7 @@ export async function syncPayload(payload, env) {
   const rssi = num(r.wifi_rssi, -120, 0);
   if (!payload.readings || typeof payload.readings!=='object' || Array.isArray(payload.readings)) return error(400,'Thiếu dữ liệu cảm biến');
   if (!['auto','manual'].includes(control.light_mode) || !['auto','manual'].includes(control.fan_mode)) return error(400, 'Trạng thái thiết bị không hợp lệ');
+  await runTimers(env, t, ['master','light','fan','ac','attendance'], (...a) => doTimer(env, ...a));
   // V6: thông số bổ sung (không bắt buộc, bỏ trống khi chưa lắp cảm biến)
   const cfg = await readSettings(env);
   const prev = await readTelemetry(env);
@@ -711,7 +747,7 @@ export async function syncPayload(payload, env) {
     try{await recordSafetyAlert(env,a.event_id,label,conf,dur,'camera');acceptedAlerts.push(a.event_id);}catch(e){console.error('safety alert',e);}
   }
   const active=await openSession(env);
-  return respond({ok:true,accepted_scan_ids:acceptedIds,accepted_alert_ids:acceptedAlerts,accepted_acks:acked,attendance_session:active?.id||null,commands:await pendingCommands(env,DEVICE_ID),config:{light_threshold:cfg.light_threshold,fan_temp_threshold:cfg.fan_temp_threshold,ac_temp_threshold:cfg.ac_temp_threshold},alarm_level:safety.level,peer:safety.second});
+  return respond({ok:true,accepted_scan_ids:acceptedIds,accepted_alert_ids:acceptedAlerts,accepted_acks:acked,attendance_session:active?.id||null,commands:await pendingCommands(env,DEVICE_ID),config:{light_threshold:cfg.light_threshold,fan_temp_threshold:cfg.fan_temp_threshold,ac_temp_threshold:cfg.ac_temp_threshold,trash_cm:cfg.trash_cm},alarm_level:safety.level,peer:safety.second,fast:await isBusy(env,DEVICE_ID)});
 }
 
 export default {
@@ -761,6 +797,8 @@ export default {
       if (method === 'GET' && url.pathname === '/api/admin/attendance') return await attendance(env, url);
       if (method === 'GET' && url.pathname === '/api/admin/history') return await history(env);
       if (method === 'POST' && url.pathname === '/api/admin/settings') return await saveSettings(request, env);
+      if (method === 'GET' && url.pathname === '/api/admin/timers') return respond({ok: true, timers: await listTimers(env, now())});
+      if (method === 'POST' && url.pathname === '/api/admin/timers') return await timersSave(request, env);
       if (method === 'GET' && url.pathname === '/api/admin/log') return await adminLog(env);
       if (method === 'POST' && url.pathname === '/api/admin/materials') return await saveMaterial(request, env);
       if (method === 'GET' && url.pathname === '/api/admin/evac') return await evacStatus(env);

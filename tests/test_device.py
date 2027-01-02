@@ -77,6 +77,7 @@ with tempfile.TemporaryDirectory() as tmp:
     ck(m['apply_command']({'target':'light','value':True})=='ok' and s['light_on'],'manual light')
     s['light_pct']=80;m['apply_outputs']();ck(s['light_on'],'manual light preserved')
     ck(m['apply_command']({'target':'light_mode','value':'auto'})=='ok' and not s['light_on'],'restore auto light')
+    m['link'].update(data={'ac':False},tick=clock[0])   # mach 2 bao co quat may lanh
     ck(m['apply_command']({'target':'fan_mode','value':'auto'})=='ok' and s['fan_pct']==0 and s['ac_on'],'restore auto fan: 40C -> may lanh bat, quat tat (V6)')
     ck(m['apply_command']({'target':'door','value':True})=='ok' and m['servo_D13'].angle==180 and s['door_deadline']==6000,'door 180 for 5s')
     m['close_door']();ck(m['servo_D13'].angle==90,'door close 90')

@@ -39,7 +39,7 @@ try:
     for v in (False, True): r, w = order('master', v, a); ck(r == ok and w['system_active'] is v, 'bat/tat he thong')
     for v in (True, False): r, w = order('light', v, a); ck(r == ok and w['light_on'] is v and w['light_mode'] == 'manual', 'den')
     for v in (70, 0): r, w = order('fan', v, a); ck(r == ok and w['fan_pct'] == v, 'quat')
-    for v in (True, False): r, w = order('ac', v, a); ck(r == ok and w['ac_on'] is v and w['ac_wired'] is False, 'may lanh')
+    for v in (True, False): r, w = order('ac', v, a); ck(r == ok and w['ac_on'] is v and w['ac_wired'] is True, 'may lanh')
     for t in ('light_mode', 'fan_mode', 'ac_mode'):
         for v in ('manual', 'auto'): r, w = order(t, v, a); ck(r == ok and w[t] == v, t)
     for v in (True, False): r, w = order('door', v, a); ck(r == ok and w['door_open'] is v, 'cua')
@@ -47,11 +47,11 @@ try:
     for v in ('test', 'mute'): r, w = order('buzzer', v, b); ck(r == ok, 'coi')
     z['mute_until'] = None
     # Cai dat: gia tri nho nhat va lon nhat web cho phep deu phai duoc mach nhan
-    names = {'light_threshold': (a, 'LIGHT_THRESHOLD'), 'fan_temp_threshold': (a, 'FAN_TEMP_THRESHOLD'), 'ac_temp_threshold': (a, 'AC_TEMP_THRESHOLD'), 'smoke_threshold': (b, 'SMOKE_THRESHOLD'), 'sound_red': (b, 'NOISE_LIMIT')}
+    names = {'light_threshold': (a, 'LIGHT_THRESHOLD'), 'fan_temp_threshold': (a, 'FAN_TEMP_THRESHOLD'), 'ac_temp_threshold': (a, 'AC_TEMP_THRESHOLD'), 'smoke_threshold': (b, 'SMOKE_THRESHOLD'), 'sound_red': (b, 'NOISE_LIMIT'), 'trash_cm': (a, 'TRASH_DISTANCE_CM')}
     defaults = call('/api/public/settings')[1]['settings']
     for k, (m, var) in names.items(): ck(m[var] == defaults[k], 'mac dinh web = mac dinh mach: ' + k)
-    for cfg in ({'light_threshold': 5, 'fan_temp_threshold': 20, 'ac_temp_threshold': 22, 'smoke_threshold': defaults['smoke_threshold'] + 5, 'sound_yellow': 1, 'sound_red': 2},
-                {'light_threshold': 95, 'fan_temp_threshold': 39, 'ac_temp_threshold': 40, 'sound_red': 100}, {k: defaults[k] for k in (*names, 'sound_yellow')}):
+    for cfg in ({'light_threshold': 5, 'fan_temp_threshold': 20, 'ac_temp_threshold': 22, 'trash_cm': 3, 'smoke_threshold': defaults['smoke_threshold'] + 5, 'sound_yellow': 1, 'sound_red': 2},
+                {'light_threshold': 95, 'fan_temp_threshold': 39, 'ac_temp_threshold': 40, 'trash_cm': 40, 'sound_red': 100}, {k: defaults[k] for k in (*names, 'sound_yellow')}):
         code, res = call('/api/admin/settings', cfg); ck(code == 200, res); sync(a); sync(b)
         for k, v in cfg.items():
             if k in names: ck(names[k][0][names[k][1]] == v, 'mach nhan cai dat %s=%s' % (k, v))
@@ -59,6 +59,18 @@ try:
         code, res = call('/api/admin/settings', {'noise_buzzer': v}); ck(code == 200, res); sync(b); ck(b['NOISE_ON'] is bool(v), 'cong tac nhac trat tu')
         ck(call('/api/admin/log')[1]['logs'][0]['action'] == 'Còi nhắc trật tự: ' + ('Bật' if v else 'Tắt'), 'nhat ky cong tac')
     ck(call('/api/admin/settings', {'noise_buzzer': 2})[0] == 400, 'gia tri la')
+    # Phan hoi nhanh: vua bam nut thi web bao mach hoi lien tuc, va tra ket qua dung lenh do
+    code, res = call('/api/admin/command', {'target': 'light', 'value': True}); got = lambda: next(c['result'] for c in call('/api/admin/status')[1]['commands'] if c['id'] == res['id'])
+    ck(got() is None and sync(a)['fast'] is True and a['link']['fast'] and s['light_on'], 'den sang ngay lan hoi dau'); sync(a); ck(got() == 'ok', 'web biet lenh da xong')
+    order('light_mode', 'auto', a)
+    # May lanh o mach 2, hai mach chi noi chuyen qua web
+    s['temperature'] = 35; sync(b); sync(a); a['apply_outputs'](); sync(a); w = web(); ck(w['ac_wired'] and w['ac_on'] and w['fan_pct'] == 0, 'web thay may lanh')
+    sync(b); b['ac_step'](clock[0]); ck(b['ac_out'].digital == 1, 'mach 2 bat quat may lanh theo tin web'); s['temperature'] = 27.5; a['apply_outputs'](); sync(a); sync(b); b['ac_step'](clock[0]); ck(b['ac_out'].digital == 0, 'mat: tat')
+    # Hen gio
+    timer = lambda **k: call('/api/admin/timers', {'action': 'add', 'time': '07:00', 'days': [1], **k})
+    for bad in ({'target': 'door', 'value': True}, {'target': 'buzzer', 'value': 'mute'}, {'target': 'fan', 'value': 101}, {'target': 'light', 'value': 'x'}, {'target': 'light', 'value': True, 'time': '25:00'}, {'target': 'light', 'value': True, 'days': [7]}): ck(timer(**bad)[0] == 400, bad)
+    code, res = timer(target='fan', value=60); ck(code == 200 and res['timers'][0]['next'] and res['timers'][0]['days'] == [1], res)
+    tid = res['timers'][0]['id']; ck(call('/api/admin/timers', {'action': 'toggle', 'id': tid, 'enabled': False})[1]['timers'][0]['next'] is None, 'tam dung'); ck(call('/api/admin/timers', {'action': 'delete', 'id': tid})[1]['timers'] == [], 'xoa')
     # Diem danh: RFID va camera
     code, res = call('/api/admin/attendance-session', {'action': 'start', 'session_id': '11111111-1111-4111-8111-111111111111'}); ck(code == 200, res); sync(a); ck(a['attendance_session'], 'mach 1 biet buoi diem danh dang mo')
     a['camera_sample'](a['CAMERA_LABELS'][0], 97, clock[0])   # mau dau tien sau khi mo phien duoc bo qua co chu dich
