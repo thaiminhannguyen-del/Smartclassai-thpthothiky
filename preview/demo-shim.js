@@ -1,4 +1,4 @@
-/* CHỈ DÙNG CHO BẢN XEM TRƯỚC. Không triển khai lên Worker thật.
+/* CHỈ DÙNG CHO BẢN XEM TRƯỚC. Không triển khai lên web thật.
    Giả lập toàn bộ API của SCAI V6 bằng số liệu mô phỏng; tên học sinh là tên giả. */
 (() => {
   'use strict';
@@ -6,7 +6,7 @@
   const now = () => Date.now(), today = (ms = now()) => new Date(ms + 7 * 3600e3).toISOString().slice(0, 10);
   const hourVN = ms => { const d = new Date(ms + 7 * 3600e3); return d.getUTCHours() + d.getUTCMinutes() / 60; };
   const uuid = () => 'xxxxxxxx-xxxx-4xxx-8xxx-xxxxxxxxxxxx'.replace(/x/g, () => (Math.random() * 16 | 0).toString(16));
-  const SET_DEF = {light_threshold:30,fan_temp_threshold:30,co2_warn:1000,noise_yellow:55,noise_red:70,smoke_threshold:40,temp_rise:2,temp_good_min:25,temp_good_max:30,light_good:40,w_temp:25,w_light:25,w_co2:25,w_noise:25,light_watts:160,fan_watts:120,ac_temp_threshold:33,ac_watts:1000,price:2000,session_hours:8};
+  const SET_DEF = {light_threshold:30,fan_temp_threshold:30,co2_warn:1000,noise_yellow:55,noise_red:70,air_warn:35,sound_yellow:20,sound_red:40,smoke_threshold:40,temp_rise:2,temp_good_min:25,temp_good_max:30,light_good:40,w_temp:25,w_light:25,w_co2:25,w_noise:25,light_watts:160,fan_watts:120,ac_temp_threshold:33,ac_watts:1000,price:2000,session_hours:8};
   // Đăng nhập giáo viên ở trang Học tập (demo) cũng mở quyền điều khiển, giống web thật
   const adm = v => { try { if (v === undefined) return sessionStorage.getItem('scai-demo-admin') === '1'; sessionStorage.setItem('scai-demo-admin', v ? '1' : ''); if (!v) sessionStorage.removeItem('scai-demo-role'); } catch { return false; } };
   const D = {admin:adm(), settings:{...SET_DEF}, fire:0,
@@ -31,11 +31,14 @@
     if (m === 'co2_ppm') { if (!occ(ms)) return 440 + 15 * w; const st = h < 11.25 ? 7 : 13.5; return 640 + Math.min(650, (h - st) * 240) + 30 * w; }
     if (m === 'noise_db') return occ(ms) ? 50 + 10 * Math.abs(Math.sin(ms / 4e5)) : 33 + 2 * w;
     if (m === 'smoke_pct') return 9 + 2 * w;
+    if (m === 'air_pct') return (occ(ms) ? 24 : 14) + 3 * w;
+    if (m === 'sound_pct') return occ(ms) ? 12 + 14 * Math.abs(Math.sin(ms / 4e5)) : 4 + w;
   }
   function readings() {
-    const t = now(), r = {}; for (const m of ['temperature','humidity','light_pct','co2_ppm','noise_db','smoke_pct']) r[m] = Math.round((val(m, t) + (Math.random() - .5) * .3) * 10) / 10;
-    r.flame = false; r.temp_rise = .1;
-    if (D.fire) { r.smoke_pct = 72; r.flame = true; r.temp_rise = 2.4; r.temperature += 2.5; }
+    const t = now(), r = {}; for (const m of ['temperature','humidity','light_pct','air_pct','sound_pct','smoke_pct']) r[m] = Math.round((val(m, t) + (Math.random() - .5) * .3) * 10) / 10;
+    r.co2_ppm = r.noise_db = null; r.flame = false; r.temp_rise = .1;
+    r.safety_seen = r.safety_online = true; r.buzzer_on = !!D.fire;
+    if (D.fire) { r.smoke_pct = 72; r.air_pct = 58; r.air_bad = true; r.flame = true; r.temp_rise = 2.4; r.temperature += 2.5; }
     return r;
   }
   function autoStep(r) {
@@ -53,15 +56,15 @@
     const drill = D.drills.find(x => !x.ended_at);
     if (drill && Math.random() < .35) { const safe = D.safe[drill.id]; const left = drill.expected.filter(id => !safe.some(s => s.student_id === id)); if (left.length > 1) { const id = left[Math.random() * left.length | 0]; safe.push({student_id:id, ts:now(), source:NAMES.find(n => n[0] === id)[2] ? 'rfid' : 'ai'}); } }
   }
-  function fireLevel(r) { const s = D.settings, why = []; if (r.smoke_pct >= s.smoke_threshold) why.push('Khói/gas vượt ngưỡng'); if (r.flame) why.push('Cảm biến lửa phát hiện lửa'); if (r.temp_rise >= s.temp_rise) why.push('Nhiệt độ tăng nhanh'); return {level:why.length >= 2 ? 2 : why.length, reasons:why.join(', ')}; }
+  function fireLevel(r) { const s = D.settings, why = []; if (r.smoke_pct >= s.smoke_threshold) why.push('Khói/gas vượt ngưỡng'); if (r.flame) why.push('Cảm biến lửa phát hiện lửa'); if (r.temp_rise >= s.temp_rise) why.push('Nhiệt độ tăng nhanh'); return {level:r.flame ? 2 : Math.min(2, why.length), reasons:why.join(', ')}; }
   let lastAlarm = 0;
   function status() {
     const r = readings(); autoStep(r); const f = fireLevel(r);
     if (f.level > lastAlarm) D.alarms.unshift({ts:now(), level:f.level, reasons:f.reasons}); lastAlarm = f.level;
     return {ok:true, online:true, updated_at:now(), ...r, alarm_level:f.level, alarm_reasons:f.reasons, ac_mode:D.ctl.ac_mode, ac_on:D.ctl.ac_on, ac_wired:D.ctl.ac_wired};
   }
-  const TT = {master:'Hệ thống', light:'Đèn D3', light_mode:'Chế độ đèn', fan_mode:'Chế độ quạt', fan:'Quạt D7', ac_mode:'Chế độ máy lạnh', ac:'Máy lạnh', door:'Cửa D13', lcd:'Màn hình LCD'};
-  const ctext = (t, v) => t === 'master' || t === 'light' || t === 'ac' ? `${TT[t]}: ${v ? 'Bật' : 'Tắt'}` : t === 'door' ? `${TT[t]}: ${v ? 'Mở 5 giây' : 'Đóng'}` : t === 'fan' ? `${TT[t]}: ${v}%` : t === 'lcd' ? `${TT[t]}: “${v}”` : `${TT[t]}: ${v === 'auto' ? 'Tự động' : 'Thủ công'}`;
+  const TT = {master:'Hệ thống', light:'Đèn D3', light_mode:'Chế độ đèn', fan_mode:'Chế độ quạt', fan:'Quạt D7', ac_mode:'Chế độ máy lạnh', ac:'Máy lạnh', door:'Cửa D13', lcd:'Màn hình LCD', buzzer:'Còi báo D5'};
+  const ctext = (t, v) => t === 'master' || t === 'light' || t === 'ac' ? `${TT[t]}: ${v ? 'Bật' : 'Tắt'}` : t === 'door' ? `${TT[t]}: ${v ? 'Mở 5 giây' : 'Đóng'}` : t === 'fan' ? `${TT[t]}: ${v}%` : t === 'buzzer' ? `${TT[t]}: ${v === 'mute' ? 'Tắt 2 phút' : 'Kêu thử 2 giây'}` : t === 'lcd' ? `${TT[t]}: “${v}”` : `${TT[t]}: ${v === 'auto' ? 'Tự động' : 'Thủ công'}`;
   function command(b) {
     const {target:t, value:v} = b, c = D.ctl;
     if (t === 'lcd' && !/^[ -~]{1,32}$/.test(v)) return [400, {ok:false, error:'Lệnh không hợp lệ'}];
@@ -72,6 +75,7 @@
       else if (t === 'ac') { c.ac_mode = 'manual'; c.ac_on = v; } else if (t === 'ac_mode') c.ac_mode = v;
       else if (t === 'light_mode') c.light_mode = v; else if (t === 'fan_mode') c.fan_mode = v;
       else if (t === 'door') { c.door_open = v; if (v) setTimeout(() => c.door_open = false, 5000); }
+      else if (t === 'buzzer') { if (D.fire) { entry.result = 'Mạch an toàn từ chối (đang có lửa)'; return; } }
       else if (t === 'lcd') { c.lcd_text = v; setTimeout(() => { if (c.lcd_text === v) c.lcd_text = null; }, 30000); }
       entry.result = 'Thiết bị đã xác nhận';
     }, 1500);
@@ -94,7 +98,8 @@
   }
   function history(q) {
     const m = q.get('metric'), hours = Math.min(720, Number(q.get('hours')) || 24), step = hours <= 24 ? 300e3 : hours <= 168 ? 1800e3 : 7200e3, end = now(), pts = [];
-    if (!['temperature','humidity','light_pct','co2_ppm','noise_db','smoke_pct'].includes(m)) return [400, {ok:false, error:'Chỉ số không hợp lệ'}];
+    if (m === 'co2_ppm' || m === 'noise_db') return [200, {ok:true, metric:m, hours, points:[]}]; // demo: chưa lắp
+    if (!['temperature','humidity','light_pct','air_pct','sound_pct','smoke_pct'].includes(m)) return [400, {ok:false, error:'Chỉ số không hợp lệ'}];
     for (let t = Math.ceil((end - hours * 3600e3) / step) * step; t <= end; t += step) pts.push({t, v:Math.round(val(m, t) * 10) / 10});
     return [200, {ok:true, metric:m, hours, points:pts}];
   }
@@ -105,6 +110,12 @@
     return {ok:true, days:out, settings:D.settings};
   }
   /*__CHAT_RULES__*/
+  // Cảnh báo an toàn (demo): lưu trên máy để trang giám sát và trang chính cùng thấy
+  const SKEY = 'scai-demo-safety';
+  function safety(v) {
+    try { if (v) localStorage.setItem(SKEY, JSON.stringify(v)); else { const x = JSON.parse(localStorage.getItem(SKEY)); if (x) return x; } } catch {}
+    return v || [{id:2,ts:t0 - 3 * 86400e3,label:'bao_luc',confidence:86,duration_ms:2400,source:'web',ack_at:t0 - 3 * 86400e3,note:'Báo nhầm'},{id:1,ts:t0 - 5 * 86400e3,label:'bao_luc',confidence:93,duration_ms:3100,source:'web',ack_at:t0 - 5 * 86400e3,note:'Đã xử lý'}];
+  }
   const J = (status, body) => new Response(JSON.stringify(body), {status, headers:{'content-type':'application/json'}});
   const realFetch = window.fetch.bind(window);
   window.fetch = async (input, init = {}) => {
@@ -128,7 +139,11 @@
     }
     const deny = need(); if (deny) return deny;
     switch (m + ' ' + path) {
-      case 'GET /api/admin/status': return J(200, {ok:true, device:{online:true, updated_at:now()}, controls:{...D.ctl, attendance_session_id:D.sessions.find(s => !s.ended_at)?.id || null}, pending:0});
+      case 'GET /api/admin/seats': return need() || J(200, {ok:true, now:now(), updated_at:now() - 8e3, session:true, students:NAMES.map((s, i) => { const c = i % 5, r = i < 5 ? 0 : 1; return {id:s[0], name:s[1], door:![4, 8].includes(i), taken:![6, 8].includes(i), box:[.03 + c * .19 + .01 * r, .12 + r * .45, .2 + c * .19 + .01 * r, .45 + r * .45]}; })});
+      case 'GET /api/admin/safety': return need() || J(200, {ok:true, alerts:safety(), now:now(), camera:{last_seen:now() - 20e3, working:true, violence:true}});
+      case 'POST /api/admin/safety/alert': { if (!D.admin) return need(); const l = safety(), id = Math.max(0, ...l.map(a => a.id)) + 1; safety([{id, ts:now(), label:b.label, confidence:b.confidence, duration_ms:b.duration_ms, source:'web', ack_at:null, note:null}, ...l].slice(0, 50)); return J(200, {ok:true, id}); }
+      case 'POST /api/admin/safety/ack': { if (!D.admin) return need(); const l = safety().map(a => a.id === b.id && !a.ack_at ? {...a, ack_at:now(), note:b.verdict === 'nham' ? 'Báo nhầm' : 'Đã xử lý'} : a); safety(l); return J(200, {ok:true, alerts:l}); }
+      case 'GET /api/admin/status': return J(200, {ok:true, device:{online:true, updated_at:now()}, controls:{...D.ctl, attendance_session_id:D.sessions.find(s => !s.ended_at)?.id || null}, pending:0, safety_open:safety().filter(a => !a.ack_at).length});
       case 'POST /api/admin/command': return J(...command(b));
       case 'GET /api/admin/camera-roster': return J(200, {ok:true, expected_total:10, names:NAMES.map(n => n[1]), rfid_configured:2});
       case 'GET /api/admin/attendance': return J(200, attendance(q));
@@ -159,5 +174,5 @@
     return J(404, {ok:false, error:'Không tìm thấy API (demo)'});
   };
   window.confirm = () => true;
-  window.SCAI_DEMO = {fire(on) { D.fire = on ? 1 : 0; }};
+  window.SCAI_DEMO = {fire(on) { D.fire = on ? 1 : 0; }, openSession() { const id = uuid(); D.sessions.unshift({id, class_date:today(), started_at:now(), ended_at:null}); D.presence[id] = []; }};
 })();

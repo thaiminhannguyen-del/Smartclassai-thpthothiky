@@ -14,7 +14,7 @@
   <link rel="stylesheet" href="./styles.css?v=scai-v2">
   <link rel="stylesheet" href="./v6.css?v=scai-v6">
   <link rel="stylesheet" href="./theme.css?v=scai-v6-lms">
-  <script src="./i18n.js?v=scai-v6-lms"></script>
+  <script src="./i18n.js?v=scai-v6-m4"></script>
   <title>SMART CLASS AI | Tổng quan</title>
 </head>
 <body>
@@ -83,6 +83,7 @@
         <a class="nav-item" href="./hoc-tap"><svg class="icon"><use href="#i-book"/></svg><span>Học tập</span></a>
         <button type="button" class="nav-item" data-route="attendance"><svg class="icon"><use href="#i-people"/></svg><span>Sĩ số</span></button>
         <button type="button" class="nav-item" data-route="monitor"><svg class="icon"><use href="#i-camera"/></svg><span>Giám sát</span></button>
+        <a class="nav-item" href="./giam-sat#bao-luc"><svg class="icon"><use href="#i-shield"/></svg><span>An toàn</span></a>
         <button type="button" class="nav-item" data-route="room"><svg class="icon"><use href="#i-map"/></svg><span>Sơ đồ lớp</span></button>
         <button type="button" class="nav-item" data-route="devices"><svg class="icon"><use href="#i-chip"/></svg><span>Thiết bị</span></button>
         <button type="button" class="nav-item" data-route="charts"><svg class="icon"><use href="#i-chart"/></svg><span>Biểu đồ</span></button>
@@ -93,7 +94,7 @@
         <button type="button" class="nav-item" data-route="settings"><svg class="icon"><use href="#i-settings"/></svg><span>Cài đặt</span></button>
       </nav>
       <div class="sidebar-bottom">
-        <div class="sidebar-mark"><span class="dot-orbit"></span><span>YOLO UNO · Cloudflare</span></div>
+        <div class="sidebar-mark"><span class="dot-orbit"></span><span>YOLO UNO · Netlify</span></div>
         <button type="button" class="sidebar-install" data-route="settings"><svg class="icon"><use href="#i-download"/></svg>Cài SCAI<svg class="icon chevron"><use href="#i-chevron"/></svg></button>
       </div>
     </aside>
@@ -108,6 +109,7 @@
         <div class="topbar-right"><span class="demo-status" id="connection-pill"><span class="demo-circle"></span><span id="connection-label">Chưa kết nối</span></span><button class="secondary-button header-auth" id="auth-toggle" type="button">Đăng nhập</button><button class="header-icon" type="button" data-route="settings" aria-label="Mở cài đặt"><svg class="icon"><use href="#i-settings"/></svg></button></div>
       </header>
       <div class="v6-fire" id="v6-fire" role="alert" hidden></div>
+      <div class="v6-fire v6-safety" id="v6-safety" role="alert" hidden><strong>Camera AI nghi có xô xát / bạo lực – giáo viên kiểm tra ngay</strong><span>Cảnh báo chưa xử lý: <b id="v6-safety-n">0</b></span><a class="secondary-button" href="./giam-sat#bao-luc">Mở Giám sát AI</a></div>
 
       <section id="view-home" class="view home x-home" data-view="home" aria-labelledby="home-title">
         <div class="x-hero">
@@ -143,7 +145,7 @@
           </div>
         </div>
 
-        <div class="x-marquee" aria-label="Linh kiện"><div class="x-track"><div><span>YOLO UNO · ESP32-S3</span><i aria-hidden="true">✦</i><span>DHT20</span><i aria-hidden="true">✦</i><span>Cảm biến ánh sáng</span><i aria-hidden="true">✦</i><span>RFID MFRC522</span><i aria-hidden="true">✦</i><span>Camera AI OhStem</span><i aria-hidden="true">✦</i><span>LCD 1602</span><i aria-hidden="true">✦</i><span>Servo D13</span><i aria-hidden="true">✦</i><span>Quạt PWM D7</span><i aria-hidden="true">✦</i><span>Cloudflare Worker</span><i aria-hidden="true">✦</i><span>HTTPS</span><i aria-hidden="true">✦</i></div><div aria-hidden="true"><span>YOLO UNO · ESP32-S3</span><i aria-hidden="true">✦</i><span>DHT20</span><i aria-hidden="true">✦</i><span>Cảm biến ánh sáng</span><i aria-hidden="true">✦</i><span>RFID MFRC522</span><i aria-hidden="true">✦</i><span>Camera AI OhStem</span><i aria-hidden="true">✦</i><span>LCD 1602</span><i aria-hidden="true">✦</i><span>Servo D13</span><i aria-hidden="true">✦</i><span>Quạt PWM D7</span><i aria-hidden="true">✦</i><span>Cloudflare Worker</span><i aria-hidden="true">✦</i><span>HTTPS</span><i aria-hidden="true">✦</i></div></div></div>
+        <div class="x-marquee" aria-label="Linh kiện"><div class="x-track"><div><span>YOLO UNO · ESP32-S3</span><i aria-hidden="true">✦</i><span>DHT20</span><i aria-hidden="true">✦</i><span>Cảm biến ánh sáng</span><i aria-hidden="true">✦</i><span>RFID MFRC522</span><i aria-hidden="true">✦</i><span>Camera AI OhStem</span><i aria-hidden="true">✦</i><span>LCD 1602</span><i aria-hidden="true">✦</i><span>Servo D13</span><i aria-hidden="true">✦</i><span>Quạt PWM D7</span><i aria-hidden="true">✦</i><span>Netlify</span><i aria-hidden="true">✦</i><span>HTTPS</span><i aria-hidden="true">✦</i></div><div aria-hidden="true"><span>YOLO UNO · ESP32-S3</span><i aria-hidden="true">✦</i><span>DHT20</span><i aria-hidden="true">✦</i><span>Cảm biến ánh sáng</span><i aria-hidden="true">✦</i><span>RFID MFRC522</span><i aria-hidden="true">✦</i><span>Camera AI OhStem</span><i aria-hidden="true">✦</i><span>LCD 1602</span><i aria-hidden="true">✦</i><span>Servo D13</span><i aria-hidden="true">✦</i><span>Quạt PWM D7</span><i aria-hidden="true">✦</i><span>Netlify</span><i aria-hidden="true">✦</i><span>HTTPS</span><i aria-hidden="true">✦</i></div></div></div>
 
         <section class="x-sec" aria-labelledby="home-problem">
           <p class="x-kicker">01</p><h3 id="home-problem" class="x-h">Từ vấn đề đến giải pháp</h3>
@@ -168,7 +170,7 @@
           <ol class="x-flow">
             <li><span class="x-node"><svg class="icon"><use href="#i-thermo"/></svg></span><b>Đo</b><span>Cảm biến đo nhiệt độ, độ ẩm, ánh sáng; camera và RFID nhận diện học sinh.</span></li>
             <li><span class="x-node"><svg class="icon"><use href="#i-chip"/></svg></span><b>Xử lý tại chỗ</b><span>YOLO UNO so với ngưỡng, bật/tắt đèn, quạt, mở cửa, nắp thùng rác ngay cả khi mất mạng.</span></li>
-            <li><span class="x-node"><svg class="icon"><use href="#i-signal"/></svg></span><b>Đồng bộ</b><span>Mạch gửi dữ liệu qua HTTPS lên Cloudflare Worker, nhận lệnh và ngưỡng mới.</span></li>
+            <li><span class="x-node"><svg class="icon"><use href="#i-signal"/></svg></span><b>Đồng bộ</b><span>Mạch gửi dữ liệu qua HTTPS lên máy chủ Netlify, nhận lệnh và ngưỡng mới.</span></li>
             <li><span class="x-node"><svg class="icon"><use href="#i-grid"/></svg></span><b>Quản lý</b><span>Giáo viên xem số liệu, điều khiển và điểm danh trên website, cài được như ứng dụng điện thoại.</span></li>
           </ol>
           <div class="home-grid2 x-tables">
@@ -303,13 +305,13 @@
         <div class="monitor-grid">
           <div class="camera-screen" aria-label="Màn hình camera OhStem công khai">
             <div class="camera-screen-head"><span class="monitor-camera-badge">OHSTEM CAM 01</span><span class="camera-signal" id="camera-signal">Chưa có URL</span></div>
-            <div class="camera-empty" id="camera-placeholder"><div class="camera-empty-icon"><svg class="icon"><use href="#i-camera"/></svg></div><strong>Camera trực tiếp</strong><span>Nhập địa chỉ trang xem Camera OhStem hoặc cấu hình CAMERA_PUBLIC_URL trên Worker.</span></div>
+            <div class="camera-empty" id="camera-placeholder"><div class="camera-empty-icon"><svg class="icon"><use href="#i-camera"/></svg></div><strong>Camera trực tiếp</strong><span>Nhập địa chỉ trang xem Camera OhStem hoặc cấu hình CAMERA_PUBLIC_URL trên Netlify.</span></div>
             <iframe id="camera-frame" class="camera-frame" title="Hình ảnh Camera OhStem" referrerpolicy="no-referrer" sandbox="allow-scripts allow-forms allow-same-origin" loading="lazy" hidden></iframe>
             <div class="camera-screen-bottom">SCAI · Camera OhStem · Kết quả điểm danh riêng tư</div>
           </div>
           <div class="monitor-side">
             <article class="card monitor-status"><span class="tile-icon tile-icon-violet"><svg class="icon"><use href="#i-camera"/></svg></span><h3>Xem Camera OhStem</h3><p>Ai truy cập website cũng thấy mục này. Video chỉ hiển thị nếu camera cho phép truy cập và trình duyệt chấp nhận luồng xem.</p><label class="camera-label" for="camera-url">Địa chỉ xem camera</label><input id="camera-url" class="camera-url" type="url" placeholder="http://192.168.x.x" autocomplete="off" inputmode="url" spellcheck="false"/><div class="camera-buttons"><button type="button" class="secondary-button" id="camera-save">Áp dụng ở máy này</button><a class="secondary-button" id="camera-open" target="_blank" rel="noopener noreferrer" href="#">Mở camera riêng</a></div><p id="camera-help" class="camera-help">HTTP từ camera LAN thường bị chặn trong website HTTPS. Khi đó mở camera ở tab riêng, dùng cùng mạng Wi-Fi.</p></article>
-            <article class="card monitor-status second"><span class="tile-icon tile-icon-muted"><svg class="icon"><use href="#i-shield"/></svg></span><h3>AI nhận diện và cảnh báo</h3><strong id="camera-ai-status">Chưa xác minh kết nối nhận diện</strong><p>Chỉ ghi nhận khi phiên điểm danh đang mở. Không đưa camera ra Internet nếu chưa có sự đồng ý phù hợp của người trong lớp.</p></article>
+            <article class="card monitor-status second"><span class="tile-icon tile-icon-muted"><svg class="icon"><use href="#i-shield"/></svg></span><h3>AI nhận diện và cảnh báo</h3><strong id="camera-ai-status">Chưa xác minh kết nối nhận diện</strong><p>Chỉ ghi nhận khi phiên điểm danh đang mở. Không đưa camera ra Internet nếu chưa có sự đồng ý phù hợp của người trong lớp.</p><a class="secondary-button" href="./giam-sat#bao-luc">Mở Giám sát AI</a><p class="camera-help">Điểm danh khuôn mặt và phát hiện bạo lực bằng webcam máy tính; mô hình chạy trên máy, không gửi ảnh lên mạng.</p></article>
             <article class="card monitor-status" id="camera-roster-gate"><h3>Danh sách lớp</h3><p>Đăng nhập quản trị để xem danh sách riêng tư.</p><button type="button" class="primary-button" data-login>Đăng nhập</button></article>
             <article class="card monitor-status" id="camera-roster-private" hidden><h3>Danh sách lớp</h3><strong id="camera-roster-count">—</strong><p id="camera-roster-note" aria-live="polite">Đang tải danh sách.</p><div class="attendance-roster" id="camera-roster-list"></div><p>Trạng thái đồng bộ theo phiên điểm danh đang xem.</p></article>
           </div>
@@ -351,7 +353,7 @@
           <div class="platform-toggle" role="tablist" aria-label="Hướng dẫn cho hệ điều hành"><button type="button" class="platform-button selected" role="tab" id="tab-android" aria-selected="true" aria-controls="steps-android" data-platform="android">Android</button><button type="button" class="platform-button" role="tab" id="tab-ios" aria-selected="false" aria-controls="steps-ios" data-platform="ios">iPhone / iPad</button></div>
           <div class="steps" id="steps-android" role="tabpanel" aria-labelledby="tab-android"><div class="step"><b>01</b><span>Mở link website bằng <strong>Chrome</strong>.</span></div><div class="step"><b>02</b><span>Nhấn menu <strong>⋮</strong> của trình duyệt.</span></div><div class="step"><b>03</b><span>Chọn <strong>Cài đặt ứng dụng</strong> hoặc <strong>Thêm vào màn hình chính</strong>.</span></div></div>
           <div class="steps" id="steps-ios" role="tabpanel" aria-labelledby="tab-ios" hidden><div class="step"><b>01</b><span>Mở link website bằng <strong>Safari</strong>.</span></div><div class="step"><b>02</b><span>Nhấn biểu tượng <strong>Chia sẻ</strong> <svg class="icon inline-icon"><use href="#i-share"/></svg>.</span></div><div class="step"><b>03</b><span>Chọn <strong>Thêm vào Màn hình chính</strong>, sau đó nhấn <strong>Thêm</strong>.</span></div></div>
-          <div class="install-note">Website được triển khai cùng Cloudflare Worker qua HTTPS để bảo mật điểm danh và điều khiển.</div>
+          <div class="install-note">Website được chạy trên Netlify qua HTTPS để bảo mật điểm danh và điều khiển.</div>
         </article>
         <article class="card v6-settings" id="v6-settings"></article>
         <article class="card reset-panel"><div><h3>Dữ liệu và quyền truy cập</h3><p>Nhiệt độ, độ ẩm và ánh sáng công khai; điểm danh và điều khiển cần đăng nhập. Nếu thiết bị mất kết nối, màn hình sẽ hiện Offline, không giả lập số đo.</p></div><button type="button" class="secondary-button" id="settings-login" data-login>Đăng nhập quản trị</button></article>
@@ -364,6 +366,6 @@
   </div>
   <div class="toast" id="toast" aria-live="polite" role="status"></div>
   <script src="./app.js?v=scai-v6" defer></script>
-  <script src="./v6.js?v=scai-v6" defer></script>
+  <script src="./v6.js?v=scai-v6-m4" defer></script>
 </body>
 </html>

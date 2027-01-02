@@ -20,3 +20,18 @@ Physical YOLO UNO, actual AI Camera, and Cloudflare: NOT TESTED.
 31/12/2026 - Hoc tap tai nha (dot 1), Node 22 + SQLite gia lap D1:
 PASS 3262 test_worker; PASS 74 test_v6; PASS 97 test_lms; PASS 39 test_lms_browser (Chromium, ma Worker that).
 test_browser.py: NOT RUN (khong co Playwright Python). Cloudflare that: NOT TESTED.
+
+AI (14/12/2026): PASS 68 assertions tests/test_ai.mjs (SQLite). Browser test with Chromium fake camera + tiny test model: attendance marked, violence alert raised and acknowledged. scai_train.py smoke-tested on synthetic videos (TF 2.19 CPU); TF.js export matches Keras output. Real camera / real students / Colab GPU / Cloudflare: NOT TESTED.
+
+31/12/2026 - Giam sat an toan (camera IP), Node 22 + SQLite: PASS 90 test_ai; PASS 18 test_safety_browser (camera gia Chromium + mo hinh thu, phan gui web cua camera_ip_bao_luc.py); 3262 test_worker; 74 test_v6; 97 test_lms; 39 test_lms_browser. Camera IP that, mo hinh da huan luyen, Cloudflare that: NOT TESTED.
+
+31/12/2026 - Zalo: PASS 41 test_zalo; PASS 43 test_lms_browser (may chu Zalo gia). Gui tin Zalo that: NOT TESTED.
+
+02/01/2027 - Mach YOLO UNO so 2: PASS 37 test_device_board2 (co va chua co MQ-2); PASS 33 test_board2; 3262 test_worker; 74 test_v6; 90 test_ai; 41 test_zalo; 97 test_lms. Chromium: trang Tong quan, Canh bao, Thiet bi, So do lop voi 2 mach gia lap. Mach that, cam bien that, Cloudflare that: NOT TESTED.
+
+02/01/2027 - Hai mach dong bo (UDP cung Wi-Fi), lua -> coi lien tuc + mo cua, on -> nhac trat tu, khong khi kem -> web: PASS 35 test_two_boards; 52 test_device_board2; 38 test_board2; 10085 test_device; 28 test_device_v6; 3262 test_worker; 74 test_v6; 90 test_ai; 41 test_zalo; 97 test_lms; 43 test_lms_browser; 17 test_safety_browser. Chromium: dai bao khong khi kem, bao chay, 2 mach gia lap. Mach that, Wi-Fi that, cam bien that, Cloudflare that: NOT TESTED.
+
+02/01/2027 - Ca hai firmware voi ma may chu that (SQLite): PASS 133 test_boards_web (moi lenh, cai dat, so do, diem danh camera/RFID, lua, khong khi). Phan cung gia lap; mach that, Cloudflare that: NOT TESTED.
+
+02/01/2027 - Chuyen may chu sang Netlify (Functions + SQLite trong Blobs), bo Cloudflare: PASS 34 test_netlify; 133 test_boards_web (hai firmware voi may chu Netlify gia lap); 41 test_two_boards; 10085 test_device; 28 test_device_v6; 52 test_device_board2; 3262 test_worker; 74 test_v6; 90 test_ai; 38 test_board2; 41 test_zalo; 97 test_lms; 43 test_lms_browser; 17 test_safety_browser. Mach YOLO UNO that: NOT TESTED.
+02/01/2027 - Wi-Fi: ngat ket noi cu truoc khi noi lai, in ly do that bai: PASS test_wifi (gia lap). Mach that: NOT TESTED.

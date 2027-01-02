@@ -22,6 +22,8 @@ Official YOLO UNO extension: https://github.com/AITT-VN/yolouno_extension_ai_cam
 
 Default AI confidence threshold is 90/100 and two valid packets within 1.5 seconds. These are unvalidated operational defaults, not a guarantee of recognition accuracy. Keep the trained recognition page running as required by the camera. Check each actual class and unknown/background inputs in person with appropriate school/student consent; if the model only predicts one of the 10 known classes even for outsiders, software filtering alone cannot prevent false recognition. Do not enable public camera access or collect biometric data without appropriate authorization.
 
+> **Since 01/2027 the site runs on Netlify, see HUONG_DAN_NETLIFY.md. Section 3 is kept for history only; do not follow it.**
+
 ## 3. Deployment - update the existing Worker, not a new database
 Save the current working source and keep a backup of the actual D1. Verify the existing Worker name, database binding DB, database name and ID in `worker/wrangler.jsonc`. Preserve all actual existing secrets and environment variables. The supplied Wi-Fi password/device token have deliberately NOT been copied into the output; use your private settings, preferably rotating any previously exposed token and keeping the same value on the Worker and board. No token should be put in the browser code.
 
@@ -45,7 +47,7 @@ npx.cmd wrangler deploy --config wrangler.jsonc --keep-vars
 The new device endpoint is `POST /api/device/sync` with the existing `X-Device-Key` authentication. No MQTT bridge is active. `legacy_mqtt/` is a reference archive only. `CAMERA_PUBLIC_URL` remains optional. For a previously shared token, use `npx.cmd wrangler secret put DEVICE_TOKEN` and the same new token in the firmware. The existing TLS implementation is retained; certificate validation support on the actual MicroPython firmware must be verified separately.
 
 ## 4. Firmware
-Copy the private Wi-Fi settings, Worker URL and matching device token into `ohstem/main.py`. Set CAMERA_MODE only to the already existing connection (see section 2). Do not change physical wiring or pins. Test on a supervised board with moving loads safely isolated first. Check serial for HTTPS sync and the web for real sensor values. Do not run old MQTT firmware simultaneously.
+Copy the private Wi-Fi settings, WEB_URL (Netlify address) and matching device token into `ohstem/main.py`. Set CAMERA_MODE only to the already existing connection (see section 2). Do not change physical wiring or pins. Test on a supervised board with moving loads safely isolated first. Check serial for HTTPS sync and the web for real sensor values. Do not run old MQTT firmware simultaneously.
 
 ## 5. Attendance workflow
 1. Log in as administrator, open Si so (attendance).

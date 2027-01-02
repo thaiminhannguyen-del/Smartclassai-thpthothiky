@@ -28,22 +28,13 @@ A3/A2 siêu âm, A1 ánh sáng, A0 RGB, D9/D10 nút, LCD, DHT20, RFID). Chỉ **
 3. Lịch sử phiên ghi cứng “/10” → lấy theo sĩ số thật.
 4. Nhãn “Tự động (trên 30°C / dưới 30%)” giờ đổi theo ngưỡng đang cài.
 
-## Triển khai (cập nhật Worker cũ, KHÔNG tạo database mới)
+## Triển khai
 
-Trong thư mục `worker/` (PowerShell):
+Chạy hoàn toàn trên Netlify, không dùng Cloudflare: xem [HUONG_DAN_NETLIFY.md](HUONG_DAN_NETLIFY.md).
+Các ghi chú về Cloudflare/D1 bên dưới và trong `docs/cloudflare_cu/`, `README_BAT_DAU.md` là của bản cũ.
 
-```powershell
-npm.cmd install
-npx.cmd wrangler d1 export DB --remote --output=../lhtm-truoc-v6.sql --config wrangler.jsonc   # sao lưu trước
-npx.cmd wrangler d1 migrations list DB --remote --config wrangler.jsonc                        # phải thấy 0004/0005 chưa áp dụng
-npx.cmd wrangler d1 migrations apply DB --remote --config wrangler.jsonc                       # chỉ thêm bảng/cột mới
-npx.cmd wrangler deploy --config wrangler.jsonc --keep-vars
-```
-
-Sau đó nạp `ohstem/main.py` mới lên YOLO UNO (điền lại Wi-Fi, WORKER_URL, DEVICE_TOKEN như bản V5 của bạn).
-Mạch V5 cũ vẫn chạy được với Worker V6 (chỉ thiếu ngưỡng từ web và chữ LCD) nên có thể nâng cấp web trước, mạch sau.
-
-Khi lắp thêm cảm biến (CO₂, âm thanh, MQ-2, lửa): đọc giá trị trong hàm `extra_readings()` ở `ohstem/main.py`.
+Lửa, khói, không khí, âm thanh và còi nằm ở **mạch YOLO UNO số 2**: xem [HUONG_DAN_MACH_2.md](HUONG_DAN_MACH_2.md).
+Cảm biến gắn thêm vào mạch 1 (vd CO₂): đọc giá trị trong hàm `extra_readings()` ở `ohstem/main.py`.
 Web tự hiện số đo, tự tính điểm sức khỏe và báo cháy, không cần sửa web.
 
 ## Kiểm thử
@@ -114,14 +105,45 @@ Vào web sẽ chọn **Học sinh**, **Giáo viên** hoặc xem trang lớp khô
 - Học sinh (dùng ở nhà): việc tối nay, bài học kèm nút Hiểu/Chưa hiểu, bài tập có lưu nháp khi mất mạng, học bù buổi vắng, hỏi giáo viên, hẹn gặp, báo điểm danh sai.
 - Giáo viên: tổng kết phần chưa hiểu và câu làm sai, giao bài, in phiếu bài tập, trả lời câu hỏi, công cụ trên lớp, cấp PIN. Tài khoản giáo viên cũng điều khiển được thiết bị như quản trị viên.
 
-Bật trên web thật (trong thư mục `worker`):
-1. Sao lưu: `npx wrangler d1 export lhtm-db --remote --output backup.sql.bak`
-2. `npm run db:remote` để thêm các bảng của `0007_lms.sql` (không sửa bảng cũ).
-3. `npm run deploy`
-4. Vào web, chọn Giáo viên, tên `admin`, mật khẩu quản trị hiện có. Mở **Tài khoản**, cấp PIN cho từng em và tạo tài khoản giáo viên. PIN chỉ hiện một lần; lần đăng nhập đầu phải đổi.
+Bật trên web thật: làm theo [HUONG_DAN_NETLIFY.md](HUONG_DAN_NETLIFY.md); các bảng dữ liệu tự tạo.
+
+Vào web, chọn Giáo viên, tên `admin`, mật khẩu là `ADMIN_PASSWORD` trên Netlify. Mở **Tài khoản**, cấp PIN cho từng em và tạo tài khoản giáo viên. PIN chỉ hiện một lần; lần đăng nhập đầu phải đổi.
 
 Bảo mật: PIN lưu dạng băm; sai 5 lần khóa 15 phút; học sinh tự thoát sau 60 phút không dùng; quyền kiểm tra ở máy chủ; đáp án chỉ gửi sau khi nộp; câu hỏi ẩn tên thì các bạn không nhận được tên, giáo viên vẫn thấy.
 
 Giới hạn hiện nay: trang Học tập mới có tiếng Việt; danh sách lớp lấy từ `CLASS` trong `worker/src/index.js`; duyệt "em có đi học" chỉ bỏ gói học bù, không sửa sổ điểm danh gốc; chưa thử trên Cloudflare thật. Gia sư AI, ôn tập, nhận xét và nhóm học chưa làm.
 
 Kiểm thử: `node --experimental-sqlite tests/test_lms.mjs` và `node --experimental-sqlite tests/test_lms_browser.mjs` (cần Playwright). Bản demo cho Netlify: chạy `python3 preview/build_preview.py`, sẽ tạo thêm `preview/hoc-tap.html`.
+
+## Nhắn tin Zalo (thêm 31/12/2026)
+Dùng Zalo Bot chính thức. Ai nhận tin gì:
+- Giáo viên, quản trị: camera nghi có xô xát, cảnh báo cháy (mỗi loại cách nhau ít nhất 5 phút).
+- Học sinh: có bài tập mới, giáo viên đã trả lời câu hỏi (không kèm nội dung).
+- Phụ huynh: con vắng mặt, chỉ gửi khi giáo viên bấm **Báo phụ huynh** ở mục Tổng kết.
+
+Cài đặt:
+1. Trong Zalo, tìm **Zalo Bot Manager** và chọn Tạo bot; tên bắt đầu bằng "Bot". Zalo nhắn lại token.
+2. Thêm biến môi trường `ZALO_BOT_TOKEN` trên Netlify rồi bấm Trigger deploy. Không đưa token lên GitHub.
+3. Đăng nhập `admin` ▸ Tài khoản ▸ **Nhận tin qua Zalo** ▸ Kết nối.
+4. Mỗi người lấy mã trên web rồi nhắn cho bot. Mã của phụ huynh do giáo viên cấp, hạn 7 ngày. Nhắn **HUY** để dừng.
+
+Gói miễn phí theo một nguồn tháng 12/2026: 50 người dùng mỗi bot, 3.000 tin mỗi tháng; xem lại trên trang của Zalo trước khi dùng. Kiểm thử: `node --experimental-sqlite tests/test_zalo.mjs` (máy chủ Zalo giả; chưa gửi tin thật).
+
+## AI: điểm danh khuôn mặt và phát hiện bạo lực (thêm tháng 12/2026)
+
+- Trang mới `/giam-sat.html` (nút **Mở Giám sát AI** trong mục Giám sát): chạy mô hình Teachable Machine/Colab bằng TensorFlow.js ngay trên máy giáo viên, chỉ gửi nhãn + độ tin cậy.
+- API mới (cần đăng nhập): `POST /api/admin/ai-attendance`, `GET /api/admin/safety`, `POST /api/admin/safety/alert`, `POST /api/admin/safety/ack`. `/api/admin/status` có thêm `safety_open`.
+- Migration `0006_ai_safety.sql` (chỉ thêm bảng `safety_alerts`).
+- Hướng dẫn huấn luyện + notebook Colab: `ai_training/README_HUAN_LUYEN.md`.
+- Kiểm thử: `node --experimental-sqlite tests/test_ai.mjs`.
+
+### Giám sát bạo lực học đường (cập nhật 31/12/2026)
+- Vào bằng mục **An toàn** trên menu, hoặc `/giam-sat`. Cần tài khoản giáo viên hoặc quản trị; học sinh không vào được.
+- Cảnh báo khi nhãn `bao_luc` trung bình từ 80% trong 2 giây và ít nhất 70% số khung vượt ngưỡng. AI chỉ nghi ngờ, giáo viên kiểm tra rồi bấm **Đúng, đã xử lý** hoặc **Báo nhầm**.
+- Trang đếm số cảnh báo đúng và báo nhầm trong 50 cảnh báo gần nhất. Số này không cho biết vụ việc AI bỏ sót; muốn có độ nhạy phải thử theo bảng trong `ai_training/README_HUAN_LUYEN.md`.
+- Hai camera: **Camera AI OhStem ở cửa** điểm danh khuôn mặt như cũ (không đổi firmware hay chân nối); **camera IP trong lớp** phát hiện bạo lực và xem chỗ ngồi.
+- Laptop chạy `ai_training/camera_ip_lop_hoc.py` cho camera trong lớp: gửi cảnh báo, sơ đồ chỗ ngồi và báo còn chạy mỗi phút (migration `0008_safety_camera.sql`, API `GET/POST /api/admin/seats`, `POST /api/admin/safety/heartbeat`).
+- Mục **Vị trí trong lớp** đối chiếu người qua cửa với ô có người ngồi. Camera chỉ biết ô có người, không biết là ai. Ô có người ngồi ổn định 10 giây vẫn được ghi có mặt theo tên của ô.
+- **Thử cảnh báo** phát chuỗi điểm số giả qua đúng bộ lọc để kiểm tra chuông và màn hình; trên web thật không ghi vào lịch sử.
+- Chưa kèm mô hình: nhóm phải huấn luyện rồi đặt vào `worker/public/models/bao-luc/` hoặc dán link Teachable Machine.
+- Luôn để trang hiện trên màn hình; trình duyệt chạy chậm hoặc dừng khi trang bị ẩn.

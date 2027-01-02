@@ -226,6 +226,7 @@
     try {
       const status = await api('/api/admin/status');
       renderControls(status.controls);
+      shared.safetyOpen = status.safety_open || 0; emit('scai:safety', shared.safetyOpen);
       $('#command-status').textContent = status.pending
         ? `Đang chờ mạch xác nhận ${status.pending} lệnh. Kết nối gần nhất: ${formatTime(status.device.updated_at)}.`
         : `Không có lệnh đang chờ. Kết nối gần nhất: ${formatTime(status.device.updated_at)}.`;
@@ -285,7 +286,7 @@
   });
 
   // Public camera: URL is optional. Never pass Wi-Fi credentials into the page.
-  // Local-only camera URL is saved in this browser; an HTTPS public URL may be configured on Worker.
+  // Local-only camera URL is saved in this browser; an HTTPS public URL may be configured on Netlify (CAMERA_PUBLIC_URL).
   let cameraGlobal = '';
   function parseCameraUrl(value) {
     if (!value || !value.trim()) return '';
@@ -308,7 +309,7 @@
     $('#camera-help').textContent = !url
       ? 'Để xem công khai trên Internet cần địa chỉ camera HTTPS có quyền truy cập hợp lệ. Kết quả nhận diện không phụ thuộc vào khung xem video.'
       : mayEmbed ? 'Nếu camera chặn nhúng (X-Frame-Options/CSP), dùng nút Mở camera riêng.'
-      : 'Camera HTTP/LAN không thể nhúng đáng tin cậy vào trang Cloudflare HTTPS. Bấm Mở camera riêng khi ở cùng Wi-Fi.';
+      : 'Camera HTTP/LAN không thể nhúng đáng tin cậy vào trang web HTTPS. Bấm Mở camera riêng khi ở cùng Wi-Fi.';
   }
   async function initCamera() {
     try {
@@ -358,5 +359,7 @@
     setGate();await refresh();
     if(isAdmin){await refreshAttendance();await refreshHistory();}
   })();
-  setInterval(refresh, 5000);
+  // Tab bị ẩn thì hỏi thưa hơn (30 giây) để tiết kiệm hạn mức máy chủ
+  let ticks = 0;
+  setInterval(() => { if (!document.hidden || ++ticks % 6 === 0) refresh(); }, 5000);
 })();

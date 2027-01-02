@@ -1,13 +1,13 @@
 /* SCAI V6 – các mục mới: điểm sức khỏe, cảm biến bổ sung, báo cháy, sơ đồ lớp, thiết bị,
    biểu đồ, nhật ký, điện năng, học liệu, sơ tán, ngưỡng chỉnh trên web, xuất Excel.
-   Chỉ dùng dữ liệu thật từ Worker. Không có số liệu mẫu trong bản chạy thật. */
+   Chỉ dùng dữ liệu thật từ máy chủ. Không có số liệu mẫu trong bản chạy thật. */
 (() => {
   'use strict';
   const $ = s => document.querySelector(s);
   const S = window.SCAI_STATE || (window.SCAI_STATE = {isAdmin:false,status:null,controls:null,page:'overview'});
   let settings = null, chartMetric = 'temperature', chartHours = 24, chartPoints = [], roomSel = 'light', evacTimer = null, toastTimer = null;
-  const DEF = {light_threshold:30,fan_temp_threshold:30,co2_warn:1000,noise_yellow:55,noise_red:70,smoke_threshold:40,temp_rise:2,temp_good_min:25,temp_good_max:30,light_good:40,w_temp:25,w_light:25,w_co2:25,w_noise:25,light_watts:160,fan_watts:120,ac_temp_threshold:33,ac_watts:1000,price:2000,session_hours:8};
-  const METRICS = {temperature:['Nhiệt độ','°C',1],humidity:['Độ ẩm','%',0],light_pct:['Ánh sáng','%',0],co2_ppm:['CO₂','ppm',0],noise_db:['Tiếng ồn','dB',0],smoke_pct:['Khói/gas MQ-2','%',0]};
+  const DEF = {light_threshold:30,fan_temp_threshold:30,co2_warn:1000,noise_yellow:55,noise_red:70,air_warn:35,sound_yellow:20,sound_red:40,smoke_threshold:40,temp_rise:2,temp_good_min:25,temp_good_max:30,light_good:40,w_temp:25,w_light:25,w_co2:25,w_noise:25,light_watts:160,fan_watts:120,ac_temp_threshold:33,ac_watts:1000,price:2000,session_hours:8};
+  const METRICS = {temperature:['Nhiệt độ','°C',1],humidity:['Độ ẩm','%',0],light_pct:['Ánh sáng','%',0],air_pct:['Không khí MQ-135','%',0],sound_pct:['Độ ồn','%',0],co2_ppm:['CO₂','ppm',0],noise_db:['Tiếng ồn','dB',0],smoke_pct:['Khói/gas MQ-2','%',0]};
 
   /* ---------- tiện ích ---------- */
   const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -43,11 +43,16 @@
     if (st.temperature != null) { const d = st.temperature < c.temp_good_min ? c.temp_good_min - st.temperature : st.temperature > c.temp_good_max ? st.temperature - c.temp_good_max : 0; parts.push(['Nhiệt độ', c.w_temp, Math.max(0, 1 - d / 5)]); }
     if (st.light_pct != null) parts.push(['Ánh sáng', c.w_light, Math.min(1, st.light_pct / c.light_good)]);
     if (st.co2_ppm != null) parts.push(['CO₂', c.w_co2, st.co2_ppm <= c.co2_warn ? 1 : Math.max(0, 1 - (st.co2_ppm - c.co2_warn) / 1000)]);
-    if (st.noise_db != null) { const y = c.noise_yellow, r = c.noise_red; parts.push(['Tiếng ồn', c.w_noise, st.noise_db <= y ? 1 : st.noise_db < r ? 1 - .5 * (st.noise_db - y) / (r - y) : Math.max(0, .5 - (st.noise_db - r) / 20)]); }
+    else if (st.air_pct != null) parts.push(['Không khí', c.w_co2, st.air_pct <= c.air_warn ? 1 : Math.max(0, 1 - (st.air_pct - c.air_warn) / 30)]);
+    const n = noiseOf(st, c);
+    if (n) parts.push(['Tiếng ồn', c.w_noise, n.v <= n.y ? 1 : n.v < n.r ? 1 - .5 * (n.v - n.y) / (n.r - n.y) : Math.max(0, .5 - (n.v - n.r) / 20)]);
     const W = parts.reduce((a, p) => a + p[1], 0);
     return {score: W ? Math.round(parts.reduce((a, p) => a + p[1] * p[2], 0) / W * 100) : null, parts: parts.map(([l, w, r]) => ({l, r, max: W ? w / W * 100 : 0}))};
   }
-  const noiseLevel = (n, c) => n == null ? null : n >= c.noise_red ? 'r' : n >= c.noise_yellow ? 'y' : 'g';
+  // Module âm thanh của mạch 2 cho % (không phải dB); máy đo dB thật nếu có thì dùng ngưỡng dB
+  const noiseOf = (st, c) => st?.sound_pct != null ? {v:st.sound_pct, u:'%', y:c.sound_yellow, r:c.sound_red} : st?.noise_db != null ? {v:st.noise_db, u:'dB', y:c.noise_yellow, r:c.noise_red} : null;
+  const noiseLevel = n => !n ? null : n.v >= n.r ? 'r' : n.v >= n.y ? 'y' : 'g';
+  const noData = () => S.status?.safety_online ? 'Chưa có số đo' : S.status?.safety_seen ? 'Mạch an toàn ngoại tuyến' : online() ? 'Chưa lắp cảm biến' : 'Ngoại tuyến';
 
   /* ---------- tổng quan: sức khỏe + cảm biến bổ sung + băng báo cháy ---------- */
   function renderOverview() {
@@ -62,12 +67,12 @@
         <div class="v6-parts">${h.parts.map(p => `<div class="v6-part"><span>${p.l}</span><i><em style="width:${p.r * 100}%;background:${p.r >= .8 ? 'var(--v6-ok)' : p.r >= .5 ? 'var(--v6-warn)' : 'var(--v6-bad)'}"></em></i><span>${fmt(p.r * p.max)}/${fmt(p.max)}</span></div>`).join('')}
         <p class="muted-note">Tính trên ${h.parts.length} chỉ số đang có cảm biến; ngưỡng và trọng số chỉnh ở Cài đặt.</p></div></div>`;
     }
-    const nl = noiseLevel(st?.noise_db, c), fire = st?.alarm_level || 0;
+    const ns = noiseOf(st, c), nl = noiseLevel(ns), fire = st?.alarm_level || 0;
     const tile = (name, val, unit, badge, extra = '') => `<article class="card sensor-tile v6-tile"><div class="sensor-top"><span class="sensor-name">${name}</span></div><div class="sensor-reading"><span>${val}</span><span>${unit}</span></div>${badge ? `<span class="v6-badge ${badge[1]}">${badge[0]}</span>` : ''}${extra}</article>`;
-    const na = name => `<article class="card sensor-tile v6-tile v6-na"><div class="sensor-top"><span class="sensor-name">${name}</span></div><p>${online() ? 'Chưa lắp cảm biến' : 'Ngoại tuyến'}</p></article>`;
+    const na = name => `<article class="card sensor-tile v6-tile v6-na"><div class="sensor-top"><span class="sensor-name">${name}</span></div><p>${noData()}</p></article>`;
     ex.innerHTML = [
-      st?.co2_ppm != null ? tile('CO₂', fmt(st.co2_ppm), 'ppm', st.co2_ppm >= c.co2_warn ? ['Cao – mở cửa sổ', 'warn'] : ['Tốt', 'ok']) : na('CO₂'),
-      st?.noise_db != null ? tile('Tiếng ồn', fmt(st.noise_db), 'dB', nl === 'r' ? ['Quá ồn', 'bad'] : nl === 'y' ? ['Hơi ồn', 'warn'] : ['Yên tĩnh', 'ok'], `<div class="v6-traffic" aria-hidden="true"><i class="g${nl === 'g' ? ' on' : ''}"></i><i class="y${nl === 'y' ? ' on' : ''}"></i><i class="r${nl === 'r' ? ' on' : ''}"></i></div>`) : na('Tiếng ồn'),
+      st?.co2_ppm != null ? tile('CO₂', fmt(st.co2_ppm), 'ppm', st.co2_ppm >= c.co2_warn ? ['Cao – mở cửa sổ', 'warn'] : ['Tốt', 'ok']) : st?.air_pct != null ? tile('Không khí', fmt(st.air_pct), '%', st.air_pct >= c.air_warn ? ['Kém – mở cửa sổ', 'warn'] : ['Tốt', 'ok'], '<small class="muted-note">MQ-135: số càng cao, không khí càng kém</small>') : na('Không khí'),
+      ns ? tile('Tiếng ồn', fmt(ns.v), ns.u, nl === 'r' ? ['Quá ồn', 'bad'] : nl === 'y' ? ['Hơi ồn', 'warn'] : ['Yên tĩnh', 'ok'], `<div class="v6-traffic" aria-hidden="true"><i class="g${nl === 'g' ? ' on' : ''}"></i><i class="y${nl === 'y' ? ' on' : ''}"></i><i class="r${nl === 'r' ? ' on' : ''}"></i></div>`) : na('Tiếng ồn'),
       st?.smoke_pct != null || st?.flame != null ? tile('Khói & lửa', st.smoke_pct != null ? fmt(st.smoke_pct) : '—', st.smoke_pct != null ? '%' : '', fire === 2 ? ['CHÁY', 'bad'] : fire === 1 ? ['Cảnh báo sớm', 'warn'] : ['An toàn', 'ok'], `<small class="muted-note">Cảm biến lửa: ${st.flame == null ? 'chưa lắp' : st.flame ? 'CÓ LỬA' : 'không có lửa'}</small>`) : na('Khói MQ-2 & lửa')
     ].join('');
     // nhãn ngưỡng tự động trên khối điều khiển V5
@@ -77,8 +82,10 @@
   }
   function renderFire() {
     const b = $('#v6-fire'), st = S.status; if (!b) return;
-    const lvl = online() ? st.alarm_level || 0 : 0;
-    b.hidden = !lvl; b.classList.toggle('early', lvl === 1);
+    const lvl = st?.alarm_level || 0; // máy chủ trả 0 khi cả hai mạch đều ngoại tuyến
+    const air = !lvl && !!st?.air_bad;
+    b.hidden = !lvl && !air; b.classList.toggle('early', lvl < 2);
+    if (air) b.innerHTML = `<strong>Không khí trong lớp kém – mở cửa sổ</strong><span>MQ-135: ${fmt(st.air_pct)}%</span>`;
     if (lvl) b.innerHTML = `<strong>${lvl === 2 ? 'CÓ CHÁY – SƠ TÁN NGAY' : 'Cảnh báo sớm – giáo viên kiểm tra phòng'}</strong><span>${esc(st.alarm_reasons)}</span>${lvl === 2 ? '<button type="button" class="secondary-button" data-v6-go="evac">Mở điểm danh sơ tán</button>' : ''}`;
   }
 
@@ -101,14 +108,14 @@
       ${dev('master', 'Hệ thống, RGB A0, nút D9/D10', `<rect class="v6-hit" x="40" y="80" width="150" height="56" rx="8"/><circle id="v6-rgb" cx="64" cy="108" r="11" class="v6-off"/><text x="82" y="104" class="v6-strong">YOLO UNO</text><text x="82" y="122" class="v6-lbl">RGB A0 · D9/D10</text>`)}
       <g><rect x="560" y="440" width="112" height="48" rx="7" class="v6-tag"/><text id="v6-s-dht" x="616" y="461" text-anchor="middle" class="v6-strong"></text><text x="616" y="478" text-anchor="middle" class="v6-lbl">DHT20</text></g>
       <g><rect x="660" y="200" width="104" height="48" rx="7" class="v6-tag"/><text id="v6-s-light" x="712" y="221" text-anchor="middle" class="v6-strong"></text><text x="712" y="238" text-anchor="middle" class="v6-lbl">Ánh sáng A1</text></g>
-      <g><rect x="40" y="180" width="130" height="48" rx="7" class="v6-tag"/><text id="v6-s-env" x="105" y="201" text-anchor="middle" class="v6-strong"></text><text x="105" y="218" text-anchor="middle" class="v6-lbl">CO₂ · tiếng ồn</text></g>
+      <g><rect x="40" y="180" width="130" height="48" rx="7" class="v6-tag"/><text id="v6-s-env" x="105" y="201" text-anchor="middle" class="v6-strong"></text><text x="105" y="218" text-anchor="middle" class="v6-lbl">Không khí · tiếng ồn</text></g>
       <g><rect x="380" y="440" width="150" height="48" rx="7" class="v6-tag"/><text id="v6-s-fire" x="455" y="461" text-anchor="middle" class="v6-strong"></text><text x="455" y="478" text-anchor="middle" class="v6-lbl">MQ-2 + cảm biến lửa</text></g>
     </svg>`;
   }
   function renderRoom() {
     const map = $('#v6-room-map'); if (!map) return;
     if (!$('#v6-svg')) map.innerHTML = roomSvg() + '<p class="muted-note v6-pad">Bấm vào thiết bị trên sơ đồ để xem và điều khiển.</p>';
-    const st = S.status || {}, c = S.controls, on = online(), admin = S.isAdmin;
+    const st = S.status || {}, c = S.controls, on = online(), admin = S.isAdmin, ns = noiseOf(st, cfg());
     $('#room-chip').textContent = !on ? 'Ngoại tuyến' : admin ? 'Trạng thái thật' : 'Đăng nhập để xem thiết bị';
     const svg = $('#v6-svg');
     const known = on && admin && c;
@@ -124,8 +131,8 @@
     $('#v6-lcd2').textContent = known && c.lcd_text ? lcd.slice(16, 32) : lcd;
     $('#v6-s-dht').textContent = on && st.temperature != null ? `${fmt(st.temperature, 1)}°C · ${fmt(st.humidity)}%` : on ? 'Chưa có số' : 'Ngoại tuyến';
     $('#v6-s-light').textContent = on && st.light_pct != null ? fmt(st.light_pct) + '%' : '—';
-    $('#v6-s-env').textContent = !on ? '—' : st.co2_ppm == null && st.noise_db == null ? 'Chưa lắp' : `${st.co2_ppm != null ? fmt(st.co2_ppm) + ' ppm' : '—'} · ${st.noise_db != null ? fmt(st.noise_db) + ' dB' : '—'}`;
-    $('#v6-s-fire').textContent = !on ? '—' : st.smoke_pct == null && st.flame == null ? 'Chưa lắp' : st.alarm_level === 2 ? 'CHÁY' : st.alarm_level === 1 ? 'Cảnh báo sớm' : 'An toàn';
+    $('#v6-s-env').textContent = st.co2_ppm == null && st.air_pct == null && !ns ? (on && !st.safety_seen ? 'Chưa lắp' : '—') : `${st.co2_ppm != null ? fmt(st.co2_ppm) + ' ppm' : st.air_pct != null ? fmt(st.air_pct) + '%' : '—'} · ${ns ? fmt(ns.v) + (ns.u === '%' ? '' : ' ') + ns.u : '—'}`;
+    $('#v6-s-fire').textContent = st.smoke_pct == null && st.flame == null ? (on && !st.safety_seen ? 'Chưa lắp' : '—') : st.alarm_level === 2 ? 'CHÁY' : st.alarm_level === 1 ? 'Cảnh báo sớm' : 'An toàn';
     const side = $('#v6-room-side'), fa = document.activeElement;
     if (side && !(side.contains(fa) && /INPUT|TEXTAREA|SELECT/.test(fa.tagName))) side.innerHTML = roomSide();
   }
@@ -170,17 +177,20 @@
     ['Đèn LED D3', 'Tự động / thủ công', 'built', (s, c) => c ? `${c.light_on ? 'Sáng' : 'Tắt'} · ${c.light_mode === 'auto' ? 'Tự động' : 'Thủ công'}` : null, true],
     ['Quạt D7 (PWM)', 'Tốc độ 0–100%', 'built', (s, c) => c ? `${c.fan_pct}% · ${c.fan_mode === 'auto' ? 'Tự động' : 'Thủ công'}` : null, true],
     ['Máy lạnh (relay / IR)', 'Bật khi nóng cao; khi máy lạnh chạy thì tắt quạt', 'prop', (s, c) => c && c.ac_mode ? (!c.ac_wired ? 'Firmware sẵn sàng, chưa nối dây' : `${c.ac_on ? 'Đang bật' : 'Tắt'} · ${c.ac_mode === 'auto' ? 'Tự động' : 'Thủ công'}`) : null, true],
-    ['Servo cửa D13', 'Mở 5 giây bằng web hoặc thẻ RFID', 'built', (s, c) => c ? (c.door_open ? 'Đang mở' : 'Đang đóng') : null, true],
+    ['Servo cửa D13', 'Mở 5 giây bằng web hoặc thẻ RFID; có lửa thì tự mở', 'built', (s, c) => c ? (c.door_open ? 'Đang mở' : 'Đang đóng') : null, true],
     ['Thùng rác: servo D12 + siêu âm A3/A2', 'Mở nắp khi tay gần < 10 cm', 'built', (s, c) => c ? (c.trash_open ? 'Nắp đang mở' : 'Nắp đóng') : null, true],
     ['LCD 1602 (I2C)', 'Ngày giờ, nhiệt độ, ánh sáng, chữ từ web', 'built', (s, c) => c ? (c.lcd_text ? '“' + c.lcd_text + '”' : 'Hiện thông số') : null, true],
     ['RFID MFRC522 (I2C)', 'Mở cửa, điểm danh, sơ tán', 'built', s => s?.online ? 'Sẵn sàng' : null],
     ['Camera AI OhStem', 'Điểm danh AI 10 học sinh', 'built', (s, c) => c ? (c.camera_receiving ? 'Đang nhận dữ liệu' : 'Chưa nhận dữ liệu gần đây') : null, true],
     ['LED RGB A0', 'Báo trạng thái hệ thống', 'built', (s, c) => c ? (c.system_active ? 'Trắng (hệ thống bật)' : 'Tắt') : null, true],
     ['Nút D9 / D10', 'Tắt / bật hệ thống tại chỗ', 'built', (s, c) => c ? (c.system_active ? 'Hệ thống đang bật' : 'Hệ thống đang tắt') : null, true],
+    ['YOLO UNO số 2 (mạch an toàn)', 'Đọc lửa, khói, không khí, âm thanh và bật còi, kể cả khi mất Wi-Fi', 'auto', s => s?.safety_online ? 'Trực tuyến' : null],
     ['Cảm biến CO₂', 'Nhắc mở cửa sổ khi vượt ngưỡng', 'prop', s => s?.online && s.co2_ppm != null ? fmt(s.co2_ppm) + ' ppm' : null],
-    ['Cảm biến âm thanh + đèn giao thông', 'Đo ồn xanh/vàng/đỏ', 'prop', s => s?.online && s.noise_db != null ? fmt(s.noise_db) + ' dB' : null],
-    ['MQ-2 khói/gas', 'Báo cháy (cần 2 dấu hiệu)', 'prop', s => s?.online && s.smoke_pct != null ? fmt(s.smoke_pct) + '%' : null],
-    ['Cảm biến lửa', 'Báo cháy', 'prop', s => s?.online && s.flame != null ? (s.flame ? 'CÓ LỬA' : 'Không có lửa') : null],
+    ['Chất lượng không khí MQ-135 (mạch 2, A0)', 'Nhắc mở cửa sổ khi vượt ngưỡng', 'auto', s => s?.air_pct != null ? fmt(s.air_pct) + '%' : null],
+    ['Cảm biến âm thanh (mạch 2, A1)', 'Đo ồn xanh/vàng/đỏ, tới mức đỏ thì còi nhắc trật tự', 'auto', s => { const n = noiseOf(s, cfg()); return n ? fmt(n.v) + (n.u === '%' ? '' : ' ') + n.u : null; }],
+    ['MQ-2 khói/gas (mạch 2, A2)', 'Cảnh báo sớm khi có khói', 'auto', s => s?.smoke_pct != null ? fmt(s.smoke_pct) + '%' : null],
+    ['Cảm biến lửa (mạch 2, D3)', 'Có lửa: còi kêu liên tục, cửa tự mở', 'auto', s => s?.flame != null ? (s.flame ? 'CÓ LỬA' : 'Không có lửa') : null],
+    ['Còi báo (mạch 2, D5)', 'Có lửa: kêu liên tục. Lớp ồn: 3 tiếng bíp nhắc trật tự', 'auto', s => s?.buzzer_on != null ? (s.buzzer_on ? 'Còi đang kêu' : 'Còi đang im') : null],
     ['Pin năng lượng mặt trời', 'Cấp điện cho mô hình', 'design', () => null],
     ['AI phát hiện xô xát', 'Camera xử lý tại chỗ, giáo viên xác minh', 'design', () => null]
   ];
@@ -190,7 +200,7 @@
     const st = S.status, c = S.isAdmin && online() ? S.controls : null;
     box.innerHTML = `<p class="muted-note">${PARTS.length} bộ phận. Trạng thái lấy trực tiếp từ dữ liệu YOLO UNO gửi lên${S.isAdmin ? '' : '; trạng thái đèn, quạt, cửa chỉ hiện khi đăng nhập'}.</p>
       <div class="card v6-table-wrap"><table class="v6-table"><thead><tr><th>Bộ phận</th><th>Chức năng</th><th>Mức hoàn thiện</th><th>Trạng thái</th></tr></thead><tbody>
-      ${PARTS.map(([n, f, k, fn, priv]) => { const v = fn(st, c); return `<tr><td data-l="Bộ phận"><strong>${n}</strong></td><td data-l="Chức năng">${f}</td><td data-l="Mức"><span class="v6-badge ${lab[k][1]}">${lab[k][0]}</span></td><td data-l="Trạng thái">${v == null ? `<span class="muted-note">${!online() ? 'Ngoại tuyến' : priv && !S.isAdmin ? 'Cần đăng nhập' : k === 'built' ? 'Chưa có dữ liệu' : 'Chưa kết nối'}</span>` : esc(v)}</td></tr>`; }).join('')}
+      ${PARTS.map(([n, f, k0, fn, priv]) => { const v = fn(st, c), k = k0 !== 'auto' ? k0 : v != null || st?.safety_seen && !st.safety_online ? 'built' : 'prop'; /* mạch 2: chỉ ghi “Đã lắp” khi đã thật sự gửi dữ liệu */ return `<tr><td data-l="Bộ phận"><strong>${n}</strong></td><td data-l="Chức năng">${f}</td><td data-l="Mức"><span class="v6-badge ${lab[k][1]}">${lab[k][0]}</span></td><td data-l="Trạng thái">${v == null ? `<span class="muted-note">${(k0 === 'auto' ? st?.safety_seen && !st.safety_online : !online()) ? 'Ngoại tuyến' : priv && !S.isAdmin ? 'Cần đăng nhập' : k === 'built' ? 'Chưa có dữ liệu' : 'Chưa kết nối'}</span>` : esc(v)}</td></tr>`; }).join('')}
       </tbody></table></div>`;
   }
 
@@ -216,7 +226,7 @@
     const svg = $('#v6-chart'); if (!svg) return;
     const W = svg.clientWidth || 700, H = 280, P = {l:46, r:14, t:14, b:30}; svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
     if (!chartPoints.length) { svg.innerHTML = `<text x="${W / 2}" y="${H / 2}" text-anchor="middle" class="v6-lbl">Chưa có dữ liệu</text>`; return; }
-    const c = cfg(), thr = {temperature:c.fan_temp_threshold, light_pct:c.light_threshold, co2_ppm:c.co2_warn, noise_db:c.noise_red, smoke_pct:c.smoke_threshold}[chartMetric];
+    const c = cfg(), thr = {temperature:c.fan_temp_threshold, light_pct:c.light_threshold, co2_ppm:c.co2_warn, noise_db:c.noise_red, air_pct:c.air_warn, sound_pct:c.sound_red, smoke_pct:c.smoke_threshold}[chartMetric];
     const vs = chartPoints.map(p => p.v).concat(thr != null ? [thr] : []); let lo = Math.min(...vs), hi = Math.max(...vs); const pad = (hi - lo) * .12 || 1; lo -= pad; hi += pad;
     const t0 = chartPoints[0].t, t1 = chartPoints.at(-1).t, x = t => P.l + (t - t0) / ((t1 - t0) || 1) * (W - P.l - P.r), y = v => H - P.b - (v - lo) / (hi - lo) * (H - P.t - P.b);
     let g = '';
@@ -236,16 +246,18 @@
   let logCache = [];
   async function renderAlerts() {
     const box = $('#v6-alerts'); if (!box) return;
-    const st = S.status || {}, c = cfg(), on = online(), lvl = on ? st.alarm_level || 0 : 0;
-    const sig = (active, label, missing) => `<li><span class="v6-badge ${missing ? 'mut' : active ? 'bad' : 'ok'}">${missing ? 'Chưa lắp' : active ? 'Có' : 'Không'}</span>${label}</li>`;
-    let html = `<div class="v6-grid2"><article class="card"><h3>${!on ? 'Thiết bị ngoại tuyến' : lvl === 2 ? 'Đang có báo cháy' : lvl === 1 ? 'Cảnh báo sớm: cần kiểm tra' : 'Không có cảnh báo cháy'}</h3>
-      <p class="muted-note">Chống báo động giả: chỉ báo CHÁY khi có ít nhất 2 dấu hiệu cùng lúc; 1 dấu hiệu là cảnh báo sớm.</p>
-      <ul class="v6-signals">${sig(on && st.smoke_pct >= c.smoke_threshold, `Khói/gas MQ-2 ≥ ${fmt(c.smoke_threshold)}%${on && st.smoke_pct != null ? ' (hiện ' + fmt(st.smoke_pct) + '%)' : ''}`, !on || st.smoke_pct == null)}${sig(on && st.flame === true, 'Cảm biến lửa phát hiện lửa', !on || st.flame == null)}${sig(on && st.temp_rise >= c.temp_rise, `Nhiệt độ tăng ≥ ${fmt(c.temp_rise, 1)}°C/phút${on && st.temp_rise != null ? ' (hiện ' + fmt(st.temp_rise, 1) + ')' : ''}`, !on || st.temperature == null)}</ul>
-      <p class="muted-note">MQ-2 và cảm biến lửa là phần đề xuất, chưa lắp; hiện chỉ dấu hiệu “nhiệt độ tăng nhanh” hoạt động. Đây là mô hình học tập, không thay thế hệ thống PCCC đạt chuẩn.</p></article>`;
+    const st = S.status || {}, c = cfg(), on = online(), on2 = !!st.safety_online, lvl = st.alarm_level || 0;
+    const sig = (active, label, missing) => `<li><span class="v6-badge ${missing ? 'mut' : active ? 'bad' : 'ok'}">${missing ? missing : active ? 'Có' : 'Không'}</span>${label}</li>`;
+    const gone = v => v != null ? '' : on2 || st.safety_seen ? 'Chưa có số' : on ? 'Chưa lắp' : 'Ngoại tuyến';
+    let html = `<div class="v6-grid2"><article class="card"><h3>${!on && !on2 ? 'Thiết bị ngoại tuyến' : lvl === 2 ? 'Đang có báo cháy' : lvl === 1 ? 'Cảnh báo sớm: cần kiểm tra' : 'Không có cảnh báo cháy'}</h3>
+      <p class="muted-note">Có lửa là báo CHÁY ngay: còi kêu liên tục và cửa tự mở. Chỉ có khói hoặc chỉ nhiệt độ tăng nhanh là cảnh báo sớm, có cả hai là CHÁY.</p>
+      <ul class="v6-signals">${sig(st.smoke_pct != null && st.smoke_pct >= c.smoke_threshold, `Khói/gas MQ-2 ≥ ${fmt(c.smoke_threshold)}%${st.smoke_pct != null ? ' (hiện ' + fmt(st.smoke_pct) + '%)' : ''}`, gone(st.smoke_pct))}${sig(st.flame === true, 'Cảm biến lửa phát hiện lửa', gone(st.flame))}${sig(on && st.temp_rise >= c.temp_rise, `Nhiệt độ tăng ≥ ${fmt(c.temp_rise, 1)}°C/phút${on && st.temp_rise != null ? ' (hiện ' + fmt(st.temp_rise, 1) + ')' : ''}`, on && st.temperature != null ? '' : on ? 'Chưa có số' : 'Ngoại tuyến')}</ul>
+      ${st.buzzer_on != null ? `<p>${st.buzzer_on ? 'Còi đang kêu' : 'Còi đang im'}</p>${st.flame ? '<p class="muted-note">Đang có lửa: còi kêu đến khi hết lửa, không tắt được từ web.</p>' : S.isAdmin ? ctlButtons([['Tắt còi 2 phút', 'buzzer', 'mute', false], ['Thử còi 2 giây', 'buzzer', 'test', false]]) : ''}` : ''}
+      <p class="muted-note">${st.safety_seen || st.smoke_pct != null || st.flame != null ? '' : 'Chưa nhận dữ liệu từ mạch an toàn (YOLO UNO số 2); hiện chỉ dấu hiệu “nhiệt độ tăng nhanh” hoạt động. '}Đây là mô hình học tập, không thay thế hệ thống PCCC đạt chuẩn.</p></article>`;
     if (!S.isAdmin) { box.innerHTML = html + `<article class="card"><h3>Nhật ký thao tác</h3><p class="muted-note">Đăng nhập quản trị để xem ai bật/tắt thiết bị nào, lúc nào và lịch sử cảnh báo.</p>${loginBtn}</article></div>`; return; }
     try {
       const j = await api('/api/admin/log'); logCache = j.logs || [];
-      html += `<article class="card"><h3>Lịch sử cảnh báo</h3>${j.alarms.length ? `<div class="v6-list">${j.alarms.map(a => `<div><span class="v6-badge ${a.level === 2 ? 'bad' : 'warn'}">${a.level === 2 ? 'Cháy' : 'Cảnh báo sớm'}</span> ${dt(a.ts)} · ${esc(a.reasons)}</div>`).join('')}</div>` : '<p class="muted-note">Chưa có cảnh báo.</p>'}</article></div>
+      html += `<article class="card"><h3>Lịch sử cảnh báo</h3>${j.alarms.length ? `<div class="v6-list">${j.alarms.map(a => `<div><span class="v6-badge ${a.level === 2 ? 'bad' : 'warn'}">${a.level === 2 ? 'Cháy' : a.level ? 'Cảnh báo sớm' : 'Không khí'}</span> ${dt(a.ts)} · ${esc(a.reasons)}</div>`).join('')}</div>` : '<p class="muted-note">Chưa có cảnh báo.</p>'}</article></div>
         <article class="card"><div class="tile-head"><h3>Nhật ký thao tác</h3><button type="button" class="secondary-button compact" id="v6-log-export">Xuất Excel</button></div>
         <div class="v6-table-wrap"><table class="v6-table"><thead><tr><th>Thời điểm</th><th>Người</th><th>Thao tác</th><th>Kết quả</th></tr></thead><tbody>${logCache.map(l => `<tr><td data-l="Thời điểm">${dt(l.ts)}</td><td data-l="Người">${esc(l.actor)}</td><td data-l="Thao tác">${esc(l.action)}</td><td data-l="Kết quả">${esc(l.result)}</td></tr>`).join('') || '<tr><td colspan="4" class="muted-note">Chưa có thao tác.</td></tr>'}</tbody></table></div></article>`;
     } catch (e) { html += `<article class="card"><p>${esc(e.message)}</p></article></div>`; }
@@ -306,8 +318,8 @@
   /* ---------- cài đặt ngưỡng ---------- */
   const SET_GROUPS = [
     ['Tự động trên YOLO UNO (gửi xuống mạch)', [['light_threshold', 'Bật đèn khi ánh sáng dưới (%)'], ['fan_temp_threshold', 'Bật quạt khi nhiệt độ trên (°C)'], ['ac_temp_threshold', 'Bật máy lạnh khi nhiệt độ từ (°C)']]],
-    ['Không khí, tiếng ồn, báo cháy', [['co2_warn', 'Cảnh báo CO₂ từ (ppm)'], ['noise_yellow', 'Đèn vàng tiếng ồn từ (dB)'], ['noise_red', 'Đèn đỏ tiếng ồn từ (dB)'], ['smoke_threshold', 'Ngưỡng khói MQ-2 (%)'], ['temp_rise', 'Nhiệt độ tăng nhanh (°C/phút)']]],
-    ['Điểm sức khỏe lớp học', [['temp_good_min', 'Nhiệt độ tốt từ (°C)'], ['temp_good_max', 'đến (°C)'], ['light_good', 'Đủ sáng từ (%)'], ['w_temp', 'Trọng số nhiệt độ'], ['w_light', 'Trọng số ánh sáng'], ['w_co2', 'Trọng số CO₂'], ['w_noise', 'Trọng số tiếng ồn']]],
+    ['Không khí, tiếng ồn, báo cháy', [['air_warn', 'Cảnh báo không khí kém từ (%)'], ['sound_yellow', 'Đèn vàng độ ồn từ (%)'], ['sound_red', 'Đèn đỏ độ ồn, còi nhắc trật tự từ (%)'], ['co2_warn', 'Cảnh báo CO₂ từ (ppm)'], ['noise_yellow', 'Đèn vàng tiếng ồn từ (dB)'], ['noise_red', 'Đèn đỏ tiếng ồn từ (dB)'], ['smoke_threshold', 'Ngưỡng khói MQ-2 (%)'], ['temp_rise', 'Nhiệt độ tăng nhanh (°C/phút)']]],
+    ['Điểm sức khỏe lớp học', [['temp_good_min', 'Nhiệt độ tốt từ (°C)'], ['temp_good_max', 'đến (°C)'], ['light_good', 'Đủ sáng từ (%)'], ['w_temp', 'Trọng số nhiệt độ'], ['w_light', 'Trọng số ánh sáng'], ['w_co2', 'Trọng số không khí / CO₂'], ['w_noise', 'Trọng số tiếng ồn']]],
     ['Quy đổi điện năng', [['light_watts', 'Tổng công suất đèn lớp thật (W)'], ['fan_watts', 'Tổng công suất quạt lớp thật (W)'], ['ac_watts', 'Công suất máy lạnh lớp thật (W)'], ['price', 'Giá điện (đ/kWh)'], ['session_hours', 'Số giờ học mỗi ngày']]]];
   function renderSettings() {
     const box = $('#v6-settings'); if (!box) return;
@@ -386,6 +398,9 @@
     set('#hl-foot', on ? 'Cập nhật tự động từ YOLO UNO mỗi vài giây.' : 'Mạch đang ngoại tuyến nên không hiện số đo.');
   }
   renderHome(); renderOvHero(); renderAcTile();
+  let alertSig = ''; // trang Cảnh báo tải lại khi mức báo hoặc còi đổi, không đợi bấm lại
+  addEventListener('scai:status', () => { const s = S.status, k = s ? [s.alarm_level, s.buzzer_on, s.safety_online, s.flame, s.air_bad].join() : ''; if (k !== alertSig) { alertSig = k; if (S.page === 'alerts') void renderAlerts(); } });
+  addEventListener('scai:safety', () => { const b = $('#v6-safety'); if (!b) return; const n = S.isAdmin ? S.safetyOpen || 0 : 0; b.hidden = !n; $('#v6-safety-n').textContent = n; });
   addEventListener('scai:status', () => { renderAcTile(); renderFire(); renderHome(); renderOvHero(); if (S.page === 'overview') renderOverview(); if (S.page === 'room') renderRoom(); if (S.page === 'devices') renderDevices(); });
   addEventListener('scai:controls', () => { renderAcTile(); renderOvHero(); if (S.page === 'room') renderRoom(); if (S.page === 'devices') renderDevices(); });
   function openLogin() { const b = document.querySelector('#auth-toggle'); if (b && !S.isAdmin) b.click(); }
